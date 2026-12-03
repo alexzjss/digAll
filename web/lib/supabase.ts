@@ -1,9 +1,18 @@
 import { createClient } from "@supabase/supabase-js";
 
 // Chave anon é pública por design: a segurança vem das políticas RLS no banco.
+// Usa só a raiz da URL: ignora caminhos/barras coladas por engano (ex.: /rest/v1/).
+function baseUrl(raw?: string) {
+  try {
+    return new URL((raw || "").trim().replace(/^["']|["']$/g, "")).origin;
+  } catch {
+    return "http://localhost:54321";
+  }
+}
+
 export const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "http://localhost:54321",
-  process.env.NEXT_PUBLIC_SUPABASE_ANON || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "public-anon-key",
+  baseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL),
+  (process.env.NEXT_PUBLIC_SUPABASE_ANON || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "public-anon-key").trim(),
 );
 
 export type FeedItem = {
