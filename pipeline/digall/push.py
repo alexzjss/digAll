@@ -1,0 +1,56 @@
+"""Notificação diária 'seu digest chegou' via Web Push (padrão aberto, grátis, sem serviço externo).
+
+Precisa de um par de chaves VAPID: a pública vai para a Vercel (NEXT_PUBLIC_VAPID_PUBLIC_KEY) e a
+privada para os secrets do GitHub (VAPID_PRIVATE_KEY). Sem a chave privada, o envio é pulado.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+
+log = logging.getLogger(__name__)
+
+
+def message(titles: list[str]) -> dict:
+    """Payload que o service worker do app mostra (título, corpo, link)."""
+    n = len(titles)
+    body = " · ".join(t[:60] for t in titles[:2]) if titles else "Seu digest de hoje está pronto."
+    return {"title": f"Seu digest chegou: {n} {'item' if n == 1 else 'itens'}" if n else "Seu digest chegou", "body": body, "url": "/"}
+
+
+def send_all(subs: list[tuple], payloads: dict[str, dict]) -> list[int]:
+    """Envia para cada inscrição; devolve os ids de inscrições expiradas (para apagar).
+
+    subs: [(id, user_id, endpoint, p256dh, auth)] · payloads: {user_id: payload}
+    """
+    key = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+    if not key or not subs:
+        if subs:
+            log.info("push: VAPID_PRIVATE_KEY não definida; notificações puladas")
+        return []
+    from pywebpush import WebPushException, webpush  # import tardio: só quem usa push precisa
+
+    claims = {"sub": os.environ.get("VAPID_SUBJECT", "mailto:digall@example.com")}
+    expired, sent = [], 0
+    for sid, uid, endpoint, p256dh, auth in subs:
+        payload = payloads.get(str(uid))
+        if not payload:
+            continue
+        try:
+            webpush(
+                subscription_info={"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}},
+                data=json.dumps(payload),
+                vapid_private_key=key,
+                vapid_claims=dict(claims),
+                ttl=12 * 3600,
+            )
+            sent += 1
+        except WebPushException as e:
+            status = getattr(e.response, "status_code", None)
+            if status in (404, 410):  # inscrição revogada ou expirada
+                expired.append(sid)
+            else:
+                log.warning("push falhou (%s): %s", status, e)
+    log.info("push: %d enviados, %d inscrições expiradas", sent, len(expired))
+    return expired

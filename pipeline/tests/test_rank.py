@@ -23,30 +23,74 @@ def make_world(seed=0, per_topic=60):
     return np.asarray(X, np.float32), np.asarray(topic), centers
 
 
+KINDS3 = ["news", "paper", "video"]
+
+
+def kinds_for(n):
+    return [KINDS3[i % 3] for i in range(n)]
+
+
 def test_cold_start_profile_ranks_matching_topic_first():
     X, topic, centers = make_world()
-    u = UserState(id="u", items_per_day=15, profile_vec=centers[0], avoid_vec=None)
-    s = rank.score(u, X, np.random.default_rng(1))
+    u = UserState(id="u", profile_vec=centers[0], avoid_vec=None)
+    s = rank.score(u, X, kinds_for(len(X)), np.random.default_rng(1))
     top = np.argsort(-s)[:20]
     assert (topic[top] == 0).mean() > 0.9
 
 
 def test_feedback_shifts_interest_and_avoid_pushes_down():
     X, topic, centers = make_world()
+    liked = np.where(topic == 1)[0][:20]
+    disliked = np.where(topic == 0)[0][:20]
     u = UserState(
-        id="u", items_per_day=15, profile_vec=centers[0], avoid_vec=centers[2],
-        liked=[X[i] for i in np.where(topic == 1)[0][:20]],
-        disliked=[X[i] for i in np.where(topic == 0)[0][:20]],
+        id="u", profile_vec=centers[0], avoid_vec=centers[2],
+        liked=[X[i] for i in liked], liked_kinds=["news"] * len(liked),
+        disliked=[X[i] for i in disliked], disliked_kinds=["news"] * len(disliked),
     )
-    s = rank.score(u, X, np.random.default_rng(1))
+    kinds = ["news"] * len(X)
+    s = rank.score(u, X, kinds, np.random.default_rng(1))
     by_topic = [s[topic == t].mean() for t in range(3)]
-    assert by_topic[1] > by_topic[0] > by_topic[2]
+    assert by_topic[1] > max(by_topic[0], by_topic[2])
+    # o 'não quero ver' empurra o tópico 2 para baixo
+    u.avoid_vec = None
+    s_no_avoid = rank.score(u, X, kinds, np.random.default_rng(1))
+    assert s[topic == 2].mean() < s_no_avoid[topic == 2].mean()
+
+
+def test_category_vector_specializes_per_category():
+    """Gosta do tópico 1 em vídeos e do tópico 2 em notícias: cada categoria puxa para o seu lado."""
+    X, topic, centers = make_world()
+    t1, t2 = np.where(topic == 1)[0][:10], np.where(topic == 2)[0][:10]
+    u = UserState(
+        id="u", profile_vec=centers[0], avoid_vec=None,
+        liked=[X[i] for i in [*t1, *t2]], liked_kinds=["video"] * 10 + ["news"] * 10,
+    )
+    general = rank.interest_vector(u)
+    video, news = rank.category_vector(u, "video", general), rank.category_vector(u, "news", general)
+    assert video @ centers[1] > news @ centers[1]
+    assert news @ centers[2] > video @ centers[2]
+    # categoria sem avaliações próprias = vetor geral
+    assert np.allclose(rank.category_vector(u, "book", general), general)
+
+
+def test_weak_signals_nudge_interest():
+    X, topic, centers = make_world()
+    base = UserState(id="u", profile_vec=centers[0], avoid_vec=None)
+    nudged = UserState(
+        id="u", profile_vec=centers[0], avoid_vec=None,
+        lingered=[X[i] for i in np.where(topic == 1)[0][:20]],
+        skipped=[X[i] for i in np.where(topic == 2)[0][:20]],
+    )
+    a, b = rank.interest_vector(base), rank.interest_vector(nudged)
+    assert b @ centers[1] > a @ centers[1]
+    assert b @ centers[2] < a @ centers[2]
+    assert b @ centers[0] > 0.8  # sinal fraco não apaga o perfil
 
 
 def test_learned_model_kicks_in_with_enough_ratings():
     X, topic, _ = make_world()
     u = UserState(
-        id="u", items_per_day=15, profile_vec=None, avoid_vec=None,
+        id="u", profile_vec=None, avoid_vec=None,
         liked=[X[i] for i in np.where(topic == 2)[0][:15]],
         disliked=[X[i] for i in np.where(topic == 1)[0][:15]],
     )
@@ -55,24 +99,29 @@ def test_learned_model_kicks_in_with_enough_ratings():
     assert probs[topic == 2].mean() > probs[topic == 1].mean() + 0.3
 
 
-def test_select_returns_n_unique_with_exploration_mixed_in():
+def test_daily_digest_one_per_enabled_category_in_order():
     X, topic, centers = make_world()
-    u = UserState(id="u", items_per_day=15, profile_vec=centers[0], avoid_vec=None)
+    kinds = [["news", "paper", "video", "book"][i % 4] for i in range(len(X))]
+    u = UserState(id="u", profile_vec=centers[0], avoid_vec=None)
     rng = np.random.default_rng(3)
-    s = rank.score(u, X, rng)
-    kinds = ["paper", "news", "video"] * (len(X) // 3)
-    picks = rank.select(s, X, kinds, 15, 0.2, rng)
-    idx = [p[0] for p in picks]
-    assert len(picks) == 15 and len(set(idx)) == 15
-    assert sum(p[2] for p in picks) == 3
-    assert not picks[0][2]  # o primeiro item é sempre 'seguro'
+    s = rank.score(u, X, kinds, rng)
+    picks = rank.daily_digest(s, kinds, ["book", "news", "video", "paper"], 0.0, rng)
+    assert [kinds[i] for i, _, _ in picks] == ["news", "paper", "video", "book"]
+    for i, sc, explore in picks:  # sem exploração: sempre o melhor da categoria
+        same = [j for j in range(len(X)) if kinds[j] == kinds[i]]
+        assert not explore and sc == max(s[j] for j in same)
+    # categoria desligada fica de fora
+    picks = rank.daily_digest(s, kinds, ["news", "book"], 0.0, rng)
+    assert [kinds[i] for i, _, _ in picks] == ["news", "book"]
 
 
-def test_select_handles_tiny_pool():
-    X, _, centers = make_world(per_topic=1)
-    s = np.array([0.9, 0.5, 0.1])
-    picks = rank.select(s, X, ["paper"] * 3, 15, 0.2, np.random.default_rng(0))
-    assert sorted(p[0] for p in picks) == [0, 1, 2]
+def test_daily_digest_explores_and_handles_missing_category():
+    s = np.array([0.9, 0.8, 0.7, 0.6, 0.5])
+    kinds = ["news"] * 5
+    picks = rank.daily_digest(s, kinds, ["news", "paper", "video", "book"], 1.0, np.random.default_rng(0))
+    assert len(picks) == 1 and picks[0][2] and picks[0][0] != 0  # descoberta: não é o 1º
+    single = rank.daily_digest(np.array([0.3]), ["book"], ["book"], 1.0, np.random.default_rng(0))
+    assert single == [(0, 0.3, False)]  # um só candidato: não há o que explorar
 
 
 def test_explore_rate_adapts():
@@ -114,3 +163,46 @@ def test_entry_image_extraction_and_https_only():
     html_entry = {"summary": '<p>oi</p><img src="http://x.com/capa.png" width=600>'}
     assert entry_image(html_entry) == "https://x.com/capa.png"
     assert entry_image({"summary": "sem imagem"}) is None
+
+
+def test_gutenberg_passages_skip_license_titles_and_fragments():
+    from digall.sources.books import passages
+
+    good = (
+        "It is not death that a man should fear, but he should fear never beginning to live. "
+        "Very little is needed to make a happy life; it is all within yourself, in your way of thinking."
+    ) * 2
+    text = (
+        "The Project Gutenberg eBook of Something\n\n"
+        "*** START OF THE PROJECT GUTENBERG EBOOK SOMETHING ***\n\n"
+        "CHAPTER I. THE BEGINNING OF ALL THINGS AND THEIR NATURE IN THE WORLD AS SEEN\n\n"
+        + good.replace(". ", ".\n", 1) + "\n\n"
+        + "short one.\n\n"
+        + ("a sentence that never really ends and keeps going " * 6) + "\n\n"
+        + "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 " * 10 + "\n\n"
+        "*** END OF THE PROJECT GUTENBERG EBOOK SOMETHING ***\n\nlicense text " * 30
+    )
+    ps = passages(text)
+    assert ps == [good]
+
+
+def test_reddit_post_linking_arxiv_becomes_paper():
+    from digall.models import Item
+    from digall.sources.feeds import reddit_item
+
+    it = reddit_item(
+        Item(url="https://www.reddit.com/r/MachineLearning/comments/x", source="reddit:r/ML", kind="news", title="t"),
+        '<a href="https://arxiv.org/abs/2401.01234v2">[link]</a>',
+    )
+    assert it.kind == "paper" and it.url == "https://arxiv.org/abs/2401.01234"
+    plain = reddit_item(Item(url="https://www.reddit.com/r/science/x", source="reddit:r/science", kind="news", title="t"))
+    assert plain.kind == "news"
+
+
+def test_push_message_and_skip_without_key(monkeypatch):
+    from digall import push
+
+    m = push.message(["Um título", "Outro", "Terceiro"])
+    assert m["title"] == "Seu digest chegou: 3 itens" and "Um título" in m["body"] and m["url"] == "/"
+    monkeypatch.delenv("VAPID_PRIVATE_KEY", raising=False)
+    assert push.send_all([(1, "u", "https://push", "k", "a")], {"u": m}) == []

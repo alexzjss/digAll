@@ -7,7 +7,10 @@ import numpy as np
 import psycopg
 from pgvector.psycopg import register_vector
 
-from digall.models import Item, UserState
+from digall.models import CATEGORIES, Item, UserState
+
+SKIP_SECONDS = 2  # card passado em menos que isso, sem avaliar = sinal fraco negativo
+LINGER_SECONDS = 10  # card na tela por mais que isso, sem avaliar = sinal fraco positivo
 
 
 def connect() -> psycopg.Connection:
@@ -32,7 +35,10 @@ def set_profile_vectors(conn, uid, vec, avoid_vec):
 
 
 def users(conn):
-    return conn.execute("select id, items_per_day, topics from profiles").fetchall()
+    """[(id, topics, categorias ligadas)]"""
+    return conn.execute(
+        "select id, topics, coalesce(categories, %s::text[]) from profiles", (list(CATEGORIES),)
+    ).fetchall()
 
 
 # ---------- itens ----------
@@ -54,11 +60,12 @@ def upsert_items(conn, items: list[Item]) -> int:
     return new
 
 
-def feed_items_missing_image(conn, day, limit: int = 60):
+def recent_items_missing_image(conn, days: int = 3, limit: int = 250):
+    """Notícias recentes sem miniatura: o feed é infinito, então completa o pool todo, não só o digest."""
     return conn.execute(
-        """select distinct i.id, i.url from feed f join items i on i.id = f.item_id
-           where f.day = %s and i.image_url is null and i.kind in ('news','post') limit %s""",
-        (day, limit),
+        """select id, url from items where image_url is null and kind = 'news'
+           and fetched_at > now() - make_interval(days => %s) order by fetched_at desc limit %s""",
+        (days, limit),
     ).fetchall()
 
 
@@ -76,7 +83,7 @@ def set_item_embeddings(conn, ids, vecs):
 
 
 def cleanup(conn, keep_days: int):
-    """Plano grátis tem 500 MB: apaga itens velhos que ninguém viu nem avaliou."""
+    """Plano grátis tem 500 MB: apaga itens velhos que ninguém avaliou nem recebeu no digest."""
     return conn.execute(
         """delete from items i where i.fetched_at < now() - make_interval(days => %s)
            and not exists (select 1 from feed f where f.item_id = i.id)
@@ -97,20 +104,31 @@ def _vecs(rows):
     return [_np(r[0]) for r in rows if r[0] is not None]
 
 
-def user_state(conn, uid, items_per_day) -> UserState:
+def user_state(conn, uid, categories) -> UserState:
     prof = conn.execute("select embedding, avoid_embedding from profiles where id=%s", (uid,)).fetchone()
-    liked = conn.execute(
-        "select i.embedding from ratings r join items i on i.id=r.item_id where r.user_id=%s and r.rating=1", (uid,)
+    rated = conn.execute(
+        """select i.embedding, i.kind, r.rating from ratings r join items i on i.id=r.item_id
+           where r.user_id=%s and i.embedding is not null""",
+        (uid,),
     ).fetchall()
-    disliked = conn.execute(
-        "select i.embedding from ratings r join items i on i.id=r.item_id where r.user_id=%s and r.rating=-1", (uid,)
-    ).fetchall()
+    liked = [(e, k) for e, k, r in rated if r == 1]
+    disliked = [(e, k) for e, k, r in rated if r == -1]
     clicked = conn.execute(
         """select i.embedding from items i where i.id in (
-             select distinct e.item_id from events e where e.user_id=%s and e.kind='click'
+             select distinct e.item_id from events e where e.user_id=%s and e.kind in ('click','expand')
              and e.created_at > now() - interval '90 days')
            and not exists (select 1 from ratings r where r.user_id=%s and r.item_id=i.id)""",
         (uid, uid),
+    ).fetchall()
+    # Tempo de tela de cada card visto (maior visualização), só para itens não avaliados e não clicados.
+    views = conn.execute(
+        """select i.embedding, max(e.value) from events e join items i on i.id=e.item_id
+           where e.user_id=%s and e.kind='view' and e.created_at > now() - interval '90 days'
+             and not exists (select 1 from ratings r where r.user_id=e.user_id and r.item_id=e.item_id)
+             and not exists (select 1 from events c where c.user_id=e.user_id and c.item_id=e.item_id
+                             and c.kind in ('click','expand'))
+           group by i.id, i.embedding""",
+        (uid,),
     ).fetchall()
     stats = {}
     for explore, likes, n in conn.execute(
@@ -122,23 +140,30 @@ def user_state(conn, uid, items_per_day) -> UserState:
         stats["explore" if explore else "exploit"] = (likes, n)
     return UserState(
         id=uid,
-        items_per_day=items_per_day,
+        categories=list(categories),
         profile_vec=_np(prof[0]) if prof else None,
         avoid_vec=_np(prof[1]) if prof else None,
-        liked=_vecs(liked),
-        disliked=_vecs(disliked),
+        liked=[_np(e) for e, _ in liked],
+        liked_kinds=[k for _, k in liked],
+        disliked=[_np(e) for e, _ in disliked],
+        disliked_kinds=[k for _, k in disliked],
         clicked=_vecs(clicked),
+        lingered=[_np(e) for e, s in views if e is not None and s >= LINGER_SECONDS],
+        skipped=[_np(e) for e, s in views if e is not None and s < SKIP_SECONDS],
         explore_stats=stats,
     )
 
 
-def candidates(conn, uid, days: int):
+def candidates(conn, uid, days: int, book_days: int = 60):
+    """Itens ainda não vistos pela pessoa. Livros não envelhecem: janela maior."""
     rows = conn.execute(
         """select i.id, i.kind, i.embedding from items i
-           where i.embedding is not null and i.fetched_at > now() - make_interval(days => %s)
-           and not exists (select 1 from feed f where f.user_id=%s and f.item_id=i.id)
-           and not exists (select 1 from ratings r where r.user_id=%s and r.item_id=i.id)""",
-        (days, uid, uid),
+           where i.embedding is not null
+             and i.fetched_at > now() - make_interval(days => case when i.kind='book' then %s else %s end)
+             and not exists (select 1 from feed f where f.user_id=%s and f.item_id=i.id)
+             and not exists (select 1 from ratings r where r.user_id=%s and r.item_id=i.id)
+             and not exists (select 1 from events e where e.user_id=%s and e.item_id=i.id and e.kind='view')""",
+        (book_days, days, uid, uid, uid),
     ).fetchall()
     ids = [r[0] for r in rows]
     kinds = [r[1] for r in rows]
@@ -151,7 +176,8 @@ def liked_texts(conn, uid, days: int = 30) -> list[str]:
         f"{t}. {s or ''}"
         for t, s in conn.execute(
             """select i.title, i.summary from ratings r join items i on i.id=r.item_id
-               where r.user_id=%s and r.rating=1 and r.created_at > now() - make_interval(days => %s)""",
+               where r.user_id=%s and r.rating=1 and i.kind in ('paper','news')
+                 and r.created_at > now() - make_interval(days => %s)""",
             (uid, days),
         ).fetchall()
     ]
@@ -162,6 +188,18 @@ def profile_text(conn, uid) -> str:
     return f"{row[0]}\n{row[1]}" if row else ""
 
 
+def write_user_vectors(conn, uid, vectors: dict, explore: float):
+    """vectors: {'all' | categoria: np.ndarray} — lidos pela função next_items do feed infinito."""
+    with conn.cursor() as cur:
+        cur.executemany(
+            """insert into user_vectors (user_id, kind, embedding, explore, updated_at)
+               values (%s,%s,%s,%s,now())
+               on conflict (user_id, kind) do update
+                 set embedding=excluded.embedding, explore=excluded.explore, updated_at=now()""",
+            [(uid, k, v, explore) for k, v in vectors.items() if v is not None],
+        )
+
+
 def write_feed(conn, uid, day, rows):
     """rows: [(item_id, position, score, explore)]"""
     with conn.cursor() as cur:
@@ -170,3 +208,24 @@ def write_feed(conn, uid, day, rows):
                on conflict (user_id, item_id) do nothing""",
             [(uid, i, day, p, s, e) for i, p, s, e in rows],
         )
+
+
+def digest_titles(conn, day) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for uid, title in conn.execute(
+        """select f.user_id, i.title from feed f join items i on i.id=f.item_id
+           where f.day=%s order by f.user_id, f.position""",
+        (day,),
+    ).fetchall():
+        out.setdefault(str(uid), []).append(title)
+    return out
+
+
+# ---------- push ----------
+def push_subscriptions(conn):
+    return conn.execute("select id, user_id, endpoint, p256dh, auth from push_subscriptions").fetchall()
+
+
+def delete_push_subscriptions(conn, ids):
+    if ids:
+        conn.execute("delete from push_subscriptions where id = any(%s)", (list(ids),))

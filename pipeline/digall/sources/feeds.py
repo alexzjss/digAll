@@ -1,4 +1,7 @@
-"""Coleta via RSS/Atom: notícias/blogs, YouTube e Reddit — tudo grátis e sem chave."""
+"""Coleta via RSS/Atom: notícias/blogs, YouTube e Reddit — tudo grátis e sem chave.
+
+Reddit entra como notícia; quando o post aponta para um paper do arXiv, vira o próprio paper.
+"""
 from __future__ import annotations
 
 import html
@@ -77,19 +80,29 @@ def parse_feed(url: str, source: str, kind: str, limit: int) -> list[Item]:
         summary = e.get("summary") or ""
         if not summary and e.get("media_description"):  # YouTube
             summary = e["media_description"]
-        items.append(
-            Item(
-                url=link,
-                source=source,
-                kind=kind,
-                title=title,
-                summary=clean(summary),
-                author=clean(e.get("author"), 200),
-                published_at=_date(e),
-                image_url=entry_image(e),
-            )
+        item = Item(
+            url=link,
+            source=source,
+            kind=kind,
+            title=title,
+            summary=clean(summary),
+            author=clean(e.get("author"), 200),
+            published_at=_date(e),
+            image_url=entry_image(e),
         )
+        items.append(reddit_item(item, summary) if source.startswith("reddit:") else item)
     return items
+
+
+_ARXIV = re.compile(r"https?://(?:www\.)?arxiv\.org/(?:abs|pdf)/(\d{4}\.\d{4,5})")
+
+
+def reddit_item(it: Item, raw_html: str = "") -> Item:
+    """Post do Reddit que linka um paper do arXiv vira o paper (mesma URL que a coleta do arXiv usa)."""
+    if m := _ARXIV.search(f"{it.url} {raw_html} {it.summary}"):
+        it.kind = "paper"
+        it.url = f"https://arxiv.org/abs/{m.group(1)}"
+    return it
 
 
 def fetch_all(cfg: dict) -> list[Item]:
@@ -102,6 +115,6 @@ def fetch_all(cfg: dict) -> list[Item]:
         out += parse_feed(url, f"youtube:{name}", "video", limit)
     for sub in cfg.get("reddit") or []:
         url = f"https://www.reddit.com/r/{sub}/top/.rss?t=day"
-        out += parse_feed(url, f"reddit:r/{sub}", "post", limit)
+        out += parse_feed(url, f"reddit:r/{sub}", "news", limit)
     log.info("feeds: %d itens", len(out))
     return out

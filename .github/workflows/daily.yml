@@ -44,4 +44,7 @@ jobs:
       - name: Coletar, aprender e montar digests
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # opcionais: notificação diária (Web Push). Sem a chave, o envio é pulado.
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
         run: python -m digall.run_daily ${{ inputs.force && '--force' || '' }}

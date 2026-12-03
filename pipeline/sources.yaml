@@ -15,19 +15,67 @@ rss:
   lobsters: https://lobste.rs/rss
   quanta: https://www.quantamagazine.org/feed/
   mit-tech-review: https://www.technologyreview.com/feed/
+  # em português
   nexo: https://www.nexojornal.com.br/rss.xml
+  bbc-brasil: https://feeds.bbci.co.uk/portuguese/rss.xml
+  the-conversation-br: https://theconversation.com/br/articles.atom
+  revista-pesquisa-fapesp: https://revistapesquisa.fapesp.br/feed/
+  jornal-da-usp: https://jornal.usp.br/feed/
 
 youtube:
   # name: channel_id  (RSS público: youtube.com/feeds/videos.xml?channel_id=...)
   3blue1brown: UCYO_jab_esuFRV4b17AJtAw
   two-minute-papers: UCbfYPyITQ-7l4upoX8nvctg
   veritasium: UCHnyfMqiRRG1u-2MsSQLbXA
+  # em português
+  ciencia-todo-dia: UCn9Erjy00mpnWeLnRqhsA1g
+  nerdologia: UClu474HMt895mVxZdlIHXEA
 
 reddit:
-  # subreddits (top do dia via RSS)
+  # subreddits (top do dia via RSS). Entram como notícia; posts que linkam o arXiv viram paper.
   - MachineLearning
   - science
   - programming
+
+books:
+  # Citações curtas, 50 aleatórias por execução (grátis, sem chave). Deixe vazio para desligar.
+  quotes_url: https://zenquotes.io/api/quotes
+  # Clássicos em domínio público. Cada execução sorteia `books_per_run` deles e tira
+  # `passages_per_book` trechos de 200–600 caracteres. id = número em gutenberg.org/ebooks/<id>
+  books_per_run: 8
+  passages_per_book: 6
+  gutenberg:
+    - { id: 2680, title: "Meditações", author: "Marco Aurélio" }
+    - { id: 45109, title: "Enchiridion", author: "Epicteto" }
+    - { id: 3600, title: "Ensaios", author: "Michel de Montaigne" }
+    - { id: 205, title: "Walden", author: "Henry David Thoreau" }
+    - { id: 71, title: "A Desobediência Civil", author: "Henry David Thoreau" }
+    - { id: 2944, title: "Ensaios (Primeira Série)", author: "Ralph Waldo Emerson" }
+    - { id: 1998, title: "Assim Falou Zaratustra", author: "Friedrich Nietzsche" }
+    - { id: 4363, title: "Além do Bem e do Mal", author: "Friedrich Nietzsche" }
+    - { id: 10741, title: "A Sabedoria da Vida", author: "Arthur Schopenhauer" }
+    - { id: 18269, title: "Pensamentos", author: "Blaise Pascal" }
+    - { id: 575, title: "Ensaios", author: "Francis Bacon" }
+    - { id: 59, title: "Discurso do Método", author: "René Descartes" }
+    - { id: 3800, title: "Ética", author: "Baruch Spinoza" }
+    - { id: 9662, title: "Investigação sobre o Entendimento Humano", author: "David Hume" }
+    - { id: 34901, title: "Sobre a Liberdade", author: "John Stuart Mill" }
+    - { id: 5827, title: "Os Problemas da Filosofia", author: "Bertrand Russell" }
+    - { id: 5116, title: "Pragmatismo", author: "William James" }
+    - { id: 1497, title: "A República", author: "Platão" }
+    - { id: 1656, title: "Apologia de Sócrates", author: "Platão" }
+    - { id: 8438, title: "Ética a Nicômaco", author: "Aristóteles" }
+    - { id: 216, title: "Tao Te Ching", author: "Lao Tsé" }
+    - { id: 132, title: "A Arte da Guerra", author: "Sun Tzu" }
+    - { id: 1232, title: "O Príncipe", author: "Nicolau Maquiavel" }
+    - { id: 1228, title: "A Origem das Espécies", author: "Charles Darwin" }
+    - { id: 944, title: "A Viagem do Beagle", author: "Charles Darwin" }
+    - { id: 5001, title: "Relatividade", author: "Albert Einstein" }
+    - { id: 3300, title: "A Riqueza das Nações", author: "Adam Smith" }
+    - { id: 20203, title: "Autobiografia", author: "Benjamin Franklin" }
+    # em português
+    - { id: 54829, title: "Memórias Póstumas de Brás Cubas", author: "Machado de Assis" }
+    - { id: 55752, title: "Dom Casmurro", author: "Machado de Assis" }
 
 limits:
   per_feed: 30          # máx. itens por feed RSS
