@@ -22,7 +22,10 @@ def connect() -> psycopg.Connection:
 # ---------- perfis ----------
 def stale_profiles(conn):
     return conn.execute(
-        """select id, coalesce(about,''), coalesce(notes,''), coalesce(avoid,'')
+        """select id,
+                  concat_ws(E'\n', nullif(about,''), nullif(array_to_string(topics, ', '),''), nullif(array_to_string(about_tags, ', '),'')),
+                  concat_ws(E'\n', nullif(notes,''), nullif(array_to_string(notes_tags, ', '),'')),
+                  concat_ws(E'\n', nullif(avoid,''), nullif(array_to_string(avoid_tags, ', '),''))
            from profiles where embedded_at is null or updated_at > embedded_at"""
     ).fetchall()
 
@@ -39,6 +42,40 @@ def users(conn):
     return conn.execute(
         "select id, topics, coalesce(categories, %s::text[]) from profiles", (list(CATEGORIES),)
     ).fetchall()
+
+
+# ---------- palavras-chave do seletor ----------
+def recent_item_texts(conn, days: int = 3, limit: int = 400) -> list[str]:
+    return [
+        f"{t}. {s or ''}"
+        for t, s in conn.execute(
+            """select title, summary from items where kind in ('paper','news')
+               and fetched_at > now() - make_interval(days => %s) order by fetched_at desc limit %s""",
+            (days, limit),
+        ).fetchall()
+    ]
+
+
+def upsert_trending_keywords(conn, phrases: list[str], keep_days: int = 14) -> int:
+    """Temas "Em alta" extraídos dos itens coletados: aparecem no seletor ao lado do catálogo curado."""
+    import re
+    import unicodedata
+
+    n = 0
+    for ph in phrases:
+        label = ph.strip()
+        slug = re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", label.lower()).encode("ascii", "ignore").decode()).strip("-")
+        if len(label) < 4 or not slug or label.isdigit():
+            continue
+        conn.execute(
+            """insert into keywords (slug, label_en, label_pt, area, source, trending_at)
+               values (%s,%s,%s,'Em alta','auto',now())
+               on conflict (slug) do update set trending_at = now() where keywords.source = 'auto'""",
+            (slug, label, label),
+        )
+        n += 1
+    conn.execute("delete from keywords where source='auto' and trending_at < now() - make_interval(days => %s)", (keep_days,))
+    return n
 
 
 # ---------- itens ----------
@@ -184,8 +221,13 @@ def liked_texts(conn, uid, days: int = 30) -> list[str]:
 
 
 def profile_text(conn, uid) -> str:
-    row = conn.execute("select coalesce(about,''), coalesce(notes,'') from profiles where id=%s", (uid,)).fetchone()
-    return f"{row[0]}\n{row[1]}" if row else ""
+    row = conn.execute(
+        """select concat_ws(E'\n', nullif(about,''), nullif(array_to_string(about_tags, ', '),''),
+                            nullif(notes,''), nullif(array_to_string(notes_tags, ', '),''))
+           from profiles where id=%s""",
+        (uid,),
+    ).fetchone()
+    return row[0] if row and row[0] else ""
 
 
 def write_user_vectors(conn, uid, vectors: dict, explore: float):

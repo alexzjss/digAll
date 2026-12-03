@@ -1,10 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CATEGORIES, requireUser, supabase, type Kind } from "@/lib/supabase";
 import { disablePush, enablePush, pushStatus, type PushStatus } from "@/lib/push";
 import { KIND } from "@/components/icons";
+import KeywordPicker, { type Blocked } from "@/components/KeywordPicker";
+import { LIMITS, loadCatalog, likedTexts, norm, suggest, addValue, type Catalog } from "@/lib/keywords";
 
-type Profile = { about: string; avoid: string; notes: string; topics: string[]; categories: Kind[] };
+type Tags = { topics: string[]; about: string[]; avoid: string[]; notes: string[] };
+type Legacy = { about: string; avoid: string; notes: string };
+const FIELDS = ["topics", "about", "avoid", "notes"] as const;
 
 const PUSH_TEXT: Record<PushStatus, string> = {
   unsupported: "Este navegador não suporta notificações.",
@@ -17,45 +21,86 @@ const PUSH_TEXT: Record<PushStatus, string> = {
 
 export default function Perfil() {
   const [uid, setUid] = useState<string | null>(null);
-  const [p, setP] = useState<Profile>({ about: "", avoid: "", notes: "", topics: [], categories: CATEGORIES });
-  const [topics, setTopics] = useState("");
+  const [categories, setCategories] = useState<Kind[]>(CATEGORIES);
+  const [tags, setTags] = useState<Tags>({ topics: [], about: [], avoid: [], notes: [] });
+  const [legacy, setLegacy] = useState<Legacy>({ about: "", avoid: "", notes: "" });
+  const [migrated, setMigrated] = useState(false);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalogError, setCatalogError] = useState(false);
+  const [liked, setLiked] = useState<string[]>([]);
   const [status, setStatus] = useState<string | null>(null);
   const [push, setPush] = useState<PushStatus | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
+    loadCatalog().then(setCatalog).catch(() => setCatalogError(true));
     requireUser().then(async (id) => {
       if (!id) return;
       setUid(id);
-      const { data: row } = await supabase.from("profiles").select("about, avoid, notes, topics, categories").eq("id", id).single();
+      likedTexts(id).then(setLiked).catch(() => {});
+      const { data: row } = await supabase
+        .from("profiles")
+        .select("about, avoid, notes, topics, categories, about_tags, avoid_tags, notes_tags")
+        .eq("id", id)
+        .single();
       if (row) {
-        setP({
-          about: row.about ?? "", avoid: row.avoid ?? "", notes: row.notes ?? "", topics: row.topics ?? [],
-          categories: CATEGORIES.filter((c) => (row.categories ?? CATEGORIES).includes(c)),
-        });
-        setTopics((row.topics ?? []).join(", "));
+        setCategories(CATEGORIES.filter((c) => (row.categories ?? CATEGORIES).includes(c)));
+        setTags({ topics: row.topics ?? [], about: row.about_tags ?? [], avoid: row.avoid_tags ?? [], notes: row.notes_tags ?? [] });
+        setLegacy({ about: row.about ?? "", avoid: row.avoid ?? "", notes: row.notes ?? "" });
       }
+      setLoaded(true);
     });
     pushStatus().then(setPush).catch(() => setPush("unsupported"));
   }, []);
 
+  // Migração: texto livre antigo vira chips pré-selecionados, para a pessoa conferir e salvar.
+  useEffect(() => {
+    if (!catalog || !loaded || migrated) return;
+    setMigrated(true);
+    setTags((t) => {
+      const next = { ...t };
+      let changed = false;
+      for (const f of ["about", "avoid", "notes"] as const) {
+        if (t[f].length || !legacy[f].trim()) continue;
+        const found = suggest(catalog, { chosen: [], legacy: legacy[f], exclude: new Set(), limit: LIMITS[f] });
+        for (const k of found) next[f] = addValue(next[f], k.en, LIMITS[f]);
+        changed ||= found.length > 0;
+      }
+      return changed ? next : t;
+    });
+  }, [catalog, loaded, migrated, legacy]);
+
+  const set = (f: (typeof FIELDS)[number]) => (v: string[]) => setTags((t) => ({ ...t, [f]: v }));
+  const wanted = useMemo(() => [...tags.topics, ...tags.about, ...tags.notes], [tags]);
+  const blockedWanted: Blocked = useMemo(() => new Map(tags.avoid.map((v) => [norm(v), "“Não quero ver”"])), [tags.avoid]);
+  const blockedAvoid: Blocked = useMemo(() => new Map(wanted.map((v) => [norm(v), "seus interesses"])), [wanted]);
+  const sugg = (f: (typeof FIELDS)[number]) =>
+    catalog
+      ? suggest(catalog, { chosen: f === "avoid" ? tags.avoid : wanted, legacy: f === "topics" ? "" : legacy[f], liked: f === "avoid" ? [] : liked, exclude: new Set(tags[f].map(norm)) })
+      : [];
+  const hasLegacy = !!(legacy.about.trim() || legacy.avoid.trim() || legacy.notes.trim());
+
   function toggleCategory(c: Kind) {
-    const has = p.categories.includes(c);
-    if (has && p.categories.length === 1) return; // pelo menos uma categoria
-    setP({ ...p, categories: has ? p.categories.filter((x) => x !== c) : CATEGORIES.filter((x) => x === c || p.categories.includes(x)) });
+    const has = categories.includes(c);
+    if (has && categories.length === 1) return; // pelo menos uma categoria
+    setCategories(has ? categories.filter((x) => x !== c) : CATEGORIES.filter((x) => x === c || categories.includes(x)));
   }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!uid) return;
     setStatus("Salvando…");
+    // o texto livre antigo foi convertido em palavras-chave: limpa os campos antigos junto
     const { error } = await supabase.from("profiles").update({
-      about: p.about,
-      avoid: p.avoid,
-      notes: p.notes,
-      categories: p.categories,
-      topics: topics.split(",").map((t) => t.trim()).filter(Boolean),
+      categories,
+      topics: tags.topics,
+      about_tags: tags.about,
+      avoid_tags: tags.avoid,
+      notes_tags: tags.notes,
+      about: "", avoid: "", notes: "",
     }).eq("id", uid);
+    if (!error) setLegacy({ about: "", avoid: "", notes: "" });
     setStatus(error ? `Erro: ${error.message}` : "Salvo! O modelo usa o novo perfil a partir do próximo digest.");
   }
 
@@ -71,11 +116,6 @@ export default function Perfil() {
     }
   }
 
-  const field = (k: "about" | "avoid" | "notes") => ({
-    value: p[k],
-    onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => setP({ ...p, [k]: e.target.value }),
-  });
-
   return (
     <main className="page">
       <header className="page-top">
@@ -90,7 +130,7 @@ export default function Perfil() {
           <p className="hint">Desligue o que não quer ver: a categoria some das abas e do digest diário.</p>
           <div className="toggles">
             {CATEGORIES.map((c) => {
-              const on = p.categories.includes(c);
+              const on = categories.includes(c);
               const { Icon, tab } = KIND[c];
               return (
                 <button type="button" key={c} className={`toggle cat-${c} ${on ? "on" : ""}`} aria-pressed={on} onClick={() => toggleCategory(c)}>
@@ -111,19 +151,41 @@ export default function Perfil() {
           )}
         </fieldset>
 
-        <label htmlFor="about">Quem é você e o que quer aprender?
-          <small>Área, trabalho, projetos, curiosidades, valores, o tipo de conteúdo que te prende. Quanto mais concreto, melhor.</small>
-        </label>
-        <textarea id="about" {...field("about")} placeholder="Ex.: Sou engenheira de software, curiosa por ML aplicado a recomendação, neurociência e filosofia estoica. Gosto de papers com intuição clara e vídeos que explicam matemática visualmente…" />
+        {catalogError && <p className="hint">Não foi possível carregar o catálogo de palavras-chave. Você ainda pode criar as suas digitando.</p>}
+        {hasLegacy && (
+          <details className="legacy">
+            <summary>Convertemos o texto que você tinha escrito</summary>
+            <p className="hint">Os termos reconhecidos já vieram selecionados abaixo. Confira, ajuste e salve: ao salvar, o texto antigo é substituído.</p>
+            {(["about", "avoid", "notes"] as const).filter((f) => legacy[f].trim()).map((f) => (
+              <blockquote key={f}><strong>{{ about: "Sobre você", avoid: "Não quero ver", notes: "Notas" }[f]}:</strong> {legacy[f]}</blockquote>
+            ))}
+          </details>
+        )}
 
-        <label htmlFor="avoid">O que você NÃO quer ver?<small>Vira um vetor negativo que empurra esses assuntos para baixo.</small></label>
-        <textarea id="avoid" {...field("avoid")} placeholder="Ex.: fofoca de celebridades, cripto especulativo, futebol…" />
-
-        <label htmlFor="topics">Temas-semente para pesquisar todo dia<small>Separados por vírgula. Viram buscas diárias no arXiv, ao lado das palavras-chave tiradas do que você curtir.</small></label>
-        <input id="topics" value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="recommender systems, contextual bandits, neurociência" />
-
-        <label htmlFor="notes">Notas, CV, textos seus (opcional)<small>Cole trechos do seu CV, Obsidian/Notion, posts que escreveu. Fica só no seu perfil (RLS).</small></label>
-        <textarea id="notes" {...field("notes")} style={{ minHeight: 200 }} />
+        <KeywordPicker
+          title="Quem é você e o que quer aprender"
+          hint="Área, trabalho, projetos, curiosidades e o tipo de conteúdo que te prende. Isso guia as recomendações desde o primeiro dia."
+          value={tags.about} onChange={set("about")} max={LIMITS.about} catalog={catalog}
+          suggestions={sugg("about")} blocked={blockedWanted}
+        />
+        <KeywordPicker
+          title="Temas-semente para pesquisar todo dia"
+          hint="Viram buscas diárias no arXiv, ao lado das palavras-chave tiradas do que você curtir."
+          value={tags.topics} onChange={set("topics")} max={LIMITS.topics} catalog={catalog}
+          suggestions={sugg("topics")} blocked={blockedWanted}
+        />
+        <KeywordPicker
+          title="O que NÃO quer ver"
+          hint="Vira um vetor negativo que empurra esses assuntos para baixo."
+          tone="avoid" value={tags.avoid} onChange={set("avoid")} max={LIMITS.avoid} catalog={catalog}
+          suggestions={sugg("avoid")} blocked={blockedAvoid} placeholder="Buscar: fofoca de celebridades, futebol, cripto…"
+        />
+        <KeywordPicker
+          title="Bagagem: no que você atua ou estuda"
+          hint="Áreas da sua formação, trabalho ou hobbies. Ajuda o modelo a calibrar a profundidade do que mostra."
+          value={tags.notes} onChange={set("notes")} max={LIMITS.notes} catalog={catalog}
+          suggestions={sugg("notes")} blocked={blockedWanted}
+        />
 
         <div className="form-actions">
           <button className="btn primary" type="submit">Salvar perfil</button>

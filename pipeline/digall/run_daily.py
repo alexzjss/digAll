@@ -33,7 +33,7 @@ TZ = ZoneInfo("America/Sao_Paulo")
 CFG = Path(__file__).resolve().parent.parent / "sources.yaml"
 
 
-def build_queries(conn, user_rows, per_user: int = 4, cap: int = 25) -> list[str]:
+def build_queries(conn, user_rows, per_user: int = 4, cap: int = 40) -> list[str]:
     queries: list[str] = []
     for uid, topics, _ in user_rows:
         queries += [t.strip() for t in (topics or []) if t.strip()]
@@ -81,6 +81,11 @@ def main() -> None:
             db.set_item_embeddings(conn, [r[0] for r in batch], list(vecs))
             conn.commit()
         log.info("itens vetorizados: %d", len(missing))
+
+        # 4b) temas "Em alta" para o seletor de palavras-chave (extraídos dos itens recentes, sem LLM)
+        trending = keyphrases(db.recent_item_texts(conn), embed, top_n=30)
+        log.info("temas em alta: %d", db.upsert_trending_keywords(conn, trending))
+        conn.commit()
 
         # 5) vetores de interesse + digest por pessoa
         new_digests: set[str] = set()
