@@ -17,6 +17,7 @@ const PUSH_TEXT: Record<PushStatus, string> = {
 
 export default function Perfil() {
   const [uid, setUid] = useState<string | null>(null);
+  const [account, setAccount] = useState<{ name: string; email: string; avatar: string | null } | null>(null);
   const [p, setP] = useState<Profile>({ about: "", avoid: "", notes: "", topics: [], categories: CATEGORIES });
   const [topics, setTopics] = useState("");
   const [status, setStatus] = useState<string | null>(null);
@@ -27,6 +28,13 @@ export default function Perfil() {
     requireUser().then(async (id) => {
       if (!id) return;
       setUid(id);
+      supabase.auth.getUser().then(({ data }) => {
+        const u = data.user;
+        if (!u) return;
+        const m = u.user_metadata ?? {};
+        const email = u.email ?? "";
+        setAccount({ name: m.full_name || m.name || email.split("@")[0], email, avatar: m.avatar_url || m.picture || null });
+      });
       const { data: row } = await supabase.from("profiles").select("about, avoid, notes, topics, categories").eq("id", id).single();
       if (row) {
         setP({
@@ -82,6 +90,15 @@ export default function Perfil() {
         <h1>Seu perfil</h1>
         <button className="btn small" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/login"))}>Sair</button>
       </header>
+      {account && (
+        <div className="account">
+          {account.avatar
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={account.avatar} alt="" referrerPolicy="no-referrer" />
+            : <div className="avatar" aria-hidden="true">{account.name.slice(0, 1).toUpperCase()}</div>}
+          <div><strong>{account.name}</strong><span>{account.email}</span></div>
+        </div>
+      )}
       <p className="lede">O que você escreve aqui guia as recomendações desde o primeiro dia. Depois, cada gostei e passo refina o resto.</p>
 
       <form onSubmit={save}>

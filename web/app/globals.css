@@ -459,3 +459,14 @@ textarea::placeholder, input::placeholder { color: var(--paper-3); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* login: botão do Google e separador */
+.login .google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.login-or { display: flex; align-items: center; gap: 12px; margin: 22px 0; color: var(--paper-2); font-weight: 700; }
+.login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--ink-3); }
+
+/* perfil: conta */
+.account { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.account img, .account .avatar { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; background: var(--ink-3); display: grid; place-items: center; font-weight: 900; }
+.account strong { display: block; font-weight: 800; }
+.account span { color: var(--paper-2); font-size: 14px; }

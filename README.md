@@ -53,7 +53,7 @@ e tempo de cada card na tela (passou em menos de 2 s = leve negativo; ficou mais
 
 1. **Supabase** (supabase.com, plano free) → novo projeto.
    - SQL Editor → cole e rode, em ordem, `supabase/migrations/0001_init.sql`, `0002_images.sql` e `0003_reels.sql`.
-   - Authentication → Sign In / Providers → **desative "Allow new users to sign up"**. Para cada amigo, use Users → *Invite user*.
+   - Authentication → Sign In / Providers → deixe **"Allow new users to sign up"** ligado (o cadastro é aberto) e ative o provedor **Google**.
    - Authentication → URL Configuration → *Site URL* = a URL da Vercel.
    - Connect → copie a *connection string* (Session pooler, porta 5432) para usar como `DATABASE_URL`.
 2. **GitHub** → Settings → Secrets and variables → Actions → crie `DATABASE_URL`.
