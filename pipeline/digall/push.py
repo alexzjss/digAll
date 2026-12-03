@@ -49,7 +49,8 @@ def send_all(subs: list[tuple], payloads: dict[str, dict]) -> list[int]:
         return []
     from pywebpush import WebPushException, webpush  # import tardio: só quem usa push precisa
 
-    claims = {"sub": os.environ.get("VAPID_SUBJECT", "mailto:digall@example.com")}
+    # VAPID_SUBJECT vazia (variável não definida no GitHub chega como "") cai no padrão, não vira claim vazio
+    claims = {"sub": os.environ.get("VAPID_SUBJECT", "").strip() or "mailto:digall@example.com"}
     expired, sent = [], 0
     for sid, uid, endpoint, p256dh, auth in subs:
         payload = payloads.get(str(uid))
@@ -70,5 +71,7 @@ def send_all(subs: list[tuple], payloads: dict[str, dict]) -> list[int]:
                 expired.append(sid)
             else:
                 log.warning("push falhou (%s): %s", status, e)
+        except Exception:  # um erro de envio não pode derrubar o digest do dia
+            log.exception("push falhou para %s", uid)
     log.info("push: %d enviados, %d inscrições expiradas", sent, len(expired))
     return expired
