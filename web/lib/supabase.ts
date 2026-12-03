@@ -37,13 +37,6 @@ export type Item = {
   rating?: Rating;
 };
 
-/** `spotify_status()`: a conexão da pessoa com o Spotify, sem nunca expor o token. */
-export async function spotifyStatus(): Promise<{ connected: boolean; name: string | null }> {
-  const { data } = await supabase.rpc("spotify_status");
-  const row = (data as { connected: boolean; display_name: string | null }[] | null)?.[0];
-  return { connected: !!row?.connected, name: row?.display_name ?? null };
-}
-
 /** O middleware já barra quem não tem sessão; isto é a rede de segurança (sessão expirada com a aba aberta). */
 export async function requireUser(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();

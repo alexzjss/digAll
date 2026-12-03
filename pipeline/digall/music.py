@@ -4,11 +4,11 @@ Não é uma categoria: as faixas são itens `kind='music'` que entram no `feed` 
 categorias. Notas (👍/👎) nelas ensinam só o gosto musical e NÃO entram no vetor de interesse dos textos.
 
 Como cada pessoa recebe as suas:
-  1. Gosto. Se conectou o Spotify: top artistas e faixas dela (gêneros dos artistas). Sempre: artistas e
-     estilos das músicas que ela curtiu (+) e rejeitou (−) aqui. Sem nada disso: gêneros padrão do sources.yaml.
-  2. Candidatas. Buscas no Spotify por gênero (com ano e página sortidos, para não repetir os mesmos
-     hits) e, com LASTFM_API_KEY, por artistas parecidos com os que ela gosta. Somam-se faixas já
-     coletadas antes que ela ainda não viu.
+  1. Gosto. Artistas e estilos das músicas que ela curtiu (+) e rejeitou (−) aqui. Sem nenhuma nota:
+     gêneros padrão do sources.yaml. Não usa a conta do Spotify da pessoa (nada de login/conexão).
+  2. Candidatas. Buscas no Spotify (token do app) por gênero, com ano e página sortidos para não repetir
+     os mesmos hits, e, com LASTFM_API_KEY, por artistas parecidos com os que ela curtiu. Somam-se faixas
+     já coletadas antes que ela ainda não viu.
   3. Escolha. Similaridade (embedding) com o vetor de gosto; com probabilidade `explore` uma vaga vira
      descoberta (sorteio entre as melhores). No máximo uma faixa por artista no dia.
 """
@@ -23,7 +23,6 @@ from typing import Callable
 import numpy as np
 
 from digall import db, rank
-from digall.embed import text_vector
 from digall.sources import lastfm, spotify
 
 log = logging.getLogger(__name__)
@@ -36,13 +35,11 @@ DEFAULT_GENRES = [
 
 @dataclass
 class Taste:
-    genres: list[str] = field(default_factory=list)  # estilos preferidos (do Spotify e das curtidas)
+    genres: list[str] = field(default_factory=list)  # estilos das músicas curtidas
     artists: list[str] = field(default_factory=list)  # artistas preferidos (sementes de "parecidos")
     avoid_artists: set[str] = field(default_factory=set)  # artistas rejeitados: nunca voltam
-    seen_urls: set[str] = field(default_factory=set)  # top faixas dela: não são novidade
     liked_vecs: list = field(default_factory=list)
     disliked_vecs: list = field(default_factory=list)
-    seed_vec: np.ndarray | None = None
 
 
 # ---------- utilitários puros (testados) ----------
@@ -104,7 +101,7 @@ def _split_genres(items: list[dict], limit: int = 12) -> list[str]:
     return [g for g, _ in sorted(genres.items(), key=lambda kv: -kv[1])][:limit]
 
 
-def taste_for_user(conn, uid, sp: spotify.Spotify | None, user_token: str | None) -> Taste:
+def taste_for_user(conn, uid) -> Taste:
     t = Taste()
     for emb, author, summary, rating in db.music_feedback(conn, uid):
         bucket = (t.liked_vecs if rating == 1 else t.disliked_vecs)
@@ -116,24 +113,12 @@ def taste_for_user(conn, uid, sp: spotify.Spotify | None, user_token: str | None
                 t.genres.append(tag_of(summary))
         else:
             t.avoid_artists.add(primary_artist(author))
-    if sp and user_token:
-        try:
-            top_artists = sp.top("artists", user_token)
-            top_tracks = sp.top("tracks", user_token)
-            t.artists += [a["name"] for a in top_artists[:10]]
-            t.genres += _split_genres(top_artists)
-            t.seen_urls |= {spotify.track_url(x["id"]) for x in top_tracks if x.get("id")}
-            seed_text = ", ".join(t.genres[:12] + [a["name"] for a in top_artists[:10]])
-            t.seed_vec = text_vector(seed_text) if seed_text else None
-        except Exception as e:  # sem escopo/limite: segue só com o que as notas ensinaram
-            log.warning("top do Spotify indisponível para %s: %s", uid, e)
     t.artists = [a for a in dict.fromkeys(t.artists) if a]
     return t
 
 
 def taste_vector(t: Taste) -> np.ndarray | None:
-    parts = [(1.0, t.seed_vec),
-             (0.8, np.mean(t.liked_vecs, axis=0) if t.liked_vecs else None),
+    parts = [(0.8, np.mean(t.liked_vecs, axis=0) if t.liked_vecs else None),
              (-0.5, np.mean(t.disliked_vecs, axis=0) if t.disliked_vecs else None)]
     return rank._combine(parts)
 
@@ -154,20 +139,11 @@ def run(conn, cfg: dict, today, rng_np: np.random.Generator, embed_pending: Call
     similar = lastfm.similar_artists if lastfm.enabled() else None
     done = 0
 
-    for uid, per_day, refresh in db.music_users(conn):
+    for uid, per_day in db.music_users(conn):
         if db.has_music_today(conn, uid, today):
             continue
         try:
-            token = None
-            if refresh:
-                try:
-                    token, rotated = sp.user_token(refresh)
-                    if rotated:
-                        db.set_spotify_refresh_token(conn, uid, rotated)
-                except spotify.Revoked:
-                    db.revoke_spotify(conn, uid)
-                    log.info("Spotify revogado por %s: segue sem a conexão", uid)
-            taste = taste_for_user(conn, uid, sp, token)
+            taste = taste_for_user(conn, uid)
 
             fresh = []
             for q, tag in build_queries(taste, defaults, rng, n_queries, similar):
@@ -182,9 +158,8 @@ def run(conn, cfg: dict, today, rng_np: np.random.Generator, embed_pending: Call
                 conn.commit()
                 embed_pending()
 
-            ids, urls, authors, X = db.music_pool(conn, uid, pool_days)
-            keep = [i for i, (u, a) in enumerate(zip(urls, authors))
-                    if u not in taste.seen_urls and primary_artist(a) not in taste.avoid_artists]
+            ids, _, authors, X = db.music_pool(conn, uid, pool_days)
+            keep = [i for i, a in enumerate(authors) if primary_artist(a) not in taste.avoid_artists]
             if not keep:
                 log.warning("músicas: sem candidatas para %s", uid)
                 continue

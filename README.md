@@ -59,10 +59,9 @@ As variáveis que o app e o job diário leem estão em `web/.env.example` e em `
 Cada pessoa recebe de 0 a 3 músicas por dia (ajuste em **Perfil → Música**), depois dos itens das categorias. Não é uma
 categoria: não tem aba nem feed infinito, e curtir uma música ensina só o gosto musical (não mexe nas notícias, papers etc.).
 
-- **Escolha** (`pipeline/digall/music.py`): gosto = artistas e gêneros mais ouvidos (se a pessoa conectou o Spotify) + músicas
-  curtidas/rejeitadas. Candidatas por gênero e, com Last.fm, por artistas parecidos; ranqueadas por similaridade de embedding,
-  com ~25% de descoberta e no máximo uma faixa por artista no dia. Sem conexão e sem notas, usa gêneros padrão (`sources.yaml`).
-- **Conexão opcional** (Perfil → Conectar o Spotify): escopos mínimos; cada 👍 numa música entra na playlist privada **digAll**.
+- **Escolha** (`pipeline/digall/music.py`): gosto = músicas curtidas/rejeitadas. Candidatas por gênero (busca do Spotify com o
+  token do próprio app) e, com Last.fm, por artistas parecidos; ranqueadas por similaridade de embedding, com ~25% de descoberta
+  e no máximo uma faixa por artista no dia. Sem notas ainda, usa gêneros padrão (`sources.yaml`). Ninguém conecta conta nenhuma.
 - **Tocar**: embed do Spotify, carregado só ao tocar na capa (música inteira com Premium logado; senão, 30 s).
 
 ## Personalizar fontes

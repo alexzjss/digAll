@@ -32,10 +32,6 @@ export default function Curtidos() {
     setRemoved(next);
     const ok = await saveRating(userId, item, isRemoved ? 1 : null);
     if (!ok) setRemoved(removed);
-    // música: mantém a playlist "digAll" do Spotify em sincronia (sem conexão, a rota só responde 401 e nada acontece)
-    else if (item.kind === "music") {
-      fetch("/api/spotify/like", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: item.url, like: isRemoved }) }).catch(() => {});
-    }
   }
 
   const shown = (items ?? []).filter((i) => filter === "all" || i.kind === filter);

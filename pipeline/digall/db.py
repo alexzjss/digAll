@@ -278,12 +278,8 @@ def delete_push_subscriptions(conn, ids):
 
 # ---------- músicas do digest ----------
 def music_users(conn):
-    """[(id, músicas por dia, refresh token do Spotify ou None)] de quem não desligou as músicas."""
-    return conn.execute(
-        """select p.id, p.music_per_day, c.refresh_token
-           from profiles p left join spotify_connections c on c.user_id = p.id and c.revoked_at is null
-           where p.music_per_day > 0"""
-    ).fetchall()
+    """[(id, músicas por dia)] de quem não desligou as músicas."""
+    return conn.execute("select id, music_per_day from profiles where music_per_day > 0").fetchall()
 
 
 def has_music_today(conn, uid, day) -> bool:
@@ -321,11 +317,3 @@ def append_feed(conn, uid, day, rows):
     """Acrescenta faixas ao fim do digest de hoje. rows: [(item_id, score, explore)]"""
     start = conn.execute("select coalesce(max(position), -1) + 1 from feed where user_id=%s and day=%s", (uid, day)).fetchone()[0]
     write_feed(conn, uid, day, [(i, start + k, s, e) for k, (i, s, e) in enumerate(rows)])
-
-
-def set_spotify_refresh_token(conn, uid, token):
-    conn.execute("update spotify_connections set refresh_token=%s, updated_at=now() where user_id=%s", (token, uid))
-
-
-def revoke_spotify(conn, uid):
-    conn.execute("update spotify_connections set revoked_at=now() where user_id=%s", (uid,))

@@ -29,7 +29,7 @@ A personal recommender that learns from explicit swipes, mixing four formats tha
 
 - Next.js 15 app router, React 19, Framer Motion, Supabase (auth by magic link, Postgres + pgvector, RLS).
 - Item fields: kind (news | paper | video | book), title, summary, author, source, published_at, image_url (often missing for papers, sometimes for news), url. Videos are YouTube (thumbnail derivable from id). Books: Gutenberg passages and quote API, with cover when available.
-- Music: 1–3 Spotify tracks a day (profile setting, 0 turns it off) ride at the end of the daily digest as `kind='music'` items. They are not a category: no tab, no infinite feed, and their ratings only teach musical taste. Optional Spotify connection (top artists in, liked tracks out to a private "digAll" playlist); the player is Spotify's own embed.
+- Music: 1–3 Spotify tracks a day (profile setting, 0 turns it off) ride at the end of the daily digest as `kind='music'` items. They are not a category: no tab, no infinite feed, and their ratings only teach musical taste. Candidates come from Spotify search with the app's own token (no user account connection); the player is Spotify's own embed.
 - Pages: feed (Hoje + 4 categories), Curtidos (liked list), Perfil (about, topics, avoid, categories, push), Login.
 - Ratings: like / dislike / undo; events: view time, expand, click/dwell.
 - UI copy is Brazilian Portuguese.

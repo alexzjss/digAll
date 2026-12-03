@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { CATEGORIES, requireUser, spotifyStatus, supabase, type Item, type Kind, type Rating } from "@/lib/supabase";
+import { CATEGORIES, requireUser, supabase, type Item, type Kind, type Rating } from "@/lib/supabase";
 import { logEvent, openOriginal, saveRating, session } from "@/lib/signals";
 import Reel from "@/components/Reel";
 import Sheet from "@/components/Sheet";
@@ -29,7 +29,6 @@ export default function Home() {
   const [interests, setInterests] = useState<string[]>([]);
   const [filter, setFilter] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [spotifyOn, setSpotifyOn] = useState(false); // conectado: os 👍 em músicas vão para a playlist "digAll"
   const feedsRef = useRef(feeds);
   feedsRef.current = feeds;
   const digestRef = useRef<Item[]>([]);
@@ -39,7 +38,6 @@ export default function Home() {
     requireUser().then(async (uid) => {
       if (!uid) return;
       setUserId(uid);
-      spotifyStatus().then((s) => setSpotifyOn(s.connected)).catch(() => {});
       const { data: p } = await supabase.from("profiles").select("about, categories, topics, about_tags, notes_tags, avoid_tags").eq("id", uid).single();
       const mine: string[] = [...new Set([...(p?.topics ?? []), ...(p?.about_tags ?? []), ...(p?.notes_tags ?? [])] as string[])];
       const empty = !mine.length && !(p?.avoid_tags ?? []).length && !p?.about?.trim();
@@ -110,18 +108,12 @@ export default function Home() {
       const apply = (v: Rating, revertTo: Rating) => {
         setRatings((r) => ({ ...r, [item.item_id]: v }));
         saveRating(userId, item, v).then((ok) => !ok && setRatings((r) => ({ ...r, [item.item_id]: revertTo })));
-        // música curtida (ou desfeita) acompanha a playlist "digAll" no Spotify, se a pessoa conectou a conta
-        if (item.kind === "music" && spotifyOn && (v === 1 || revertTo === 1)) {
-          fetch("/api/spotify/like", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: item.url, like: v === 1 }) })
-            .then((r) => r.status === 401 && setSpotifyOn(false))
-            .catch(() => {});
-        }
       };
       apply(value, prev);
       if (value !== null) {
         setToast({
           id: Date.now(),
-          text: value === 1 ? (item.kind === "music" && spotifyOn ? "Curtido. Vai para os curtidos e para a playlist digAll no Spotify." : "Curtido. Vai para os seus curtidos.") : "Passou. Vai aparecer menos disso.",
+          text: value === 1 ? "Curtido. Vai para os seus curtidos." : "Passou. Vai aparecer menos disso.",
           undo: () => {
             apply(prev, value);
             setToast(null);
@@ -129,7 +121,7 @@ export default function Home() {
         });
       }
     },
-    [userId, ratings, spotifyOn],
+    [userId, ratings],
   );
 
   useEffect(() => {

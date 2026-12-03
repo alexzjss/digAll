@@ -123,15 +123,3 @@ def test_search_requests_max_10_in_market_and_drops_unplayable():
     # o token do app é reaproveitado entre buscas
     sp.search_tracks("x")
     assert sum(1 for c in http.calls if c[0] == "POST") == 1
-
-
-def test_user_token_reports_rotation_and_revocation():
-    import pytest
-
-    http = FakeHttp(post=lambda url, **kw: FakeResp(body={"access_token": "a", "refresh_token": "new"}), get=None)
-    assert spotify.Spotify("i", "s", session=http).user_token("old") == ("a", "new")
-    http = FakeHttp(post=lambda url, **kw: FakeResp(body={"access_token": "a"}), get=None)
-    assert spotify.Spotify("i", "s", session=http).user_token("old") == ("a", None)
-    http = FakeHttp(post=lambda url, **kw: FakeResp(400, {"error": "invalid_grant"}), get=None)
-    with pytest.raises(spotify.Revoked):
-        spotify.Spotify("i", "s", session=http).user_token("old")
