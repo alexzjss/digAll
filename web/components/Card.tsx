@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform, animate, type MotionValue, type PanInfo } from "framer-motion";
 import type { Item, Rating } from "@/lib/supabase";
-import { isOld, shortDate, sourceLabel, youtubeId } from "@/lib/signals";
+import { isOld, shortDate, sourceLabel, spotifyTrackId, youtubeId } from "@/lib/signals";
 import { ExternalIcon, HeartIcon, KIND, PlayIcon, ReadIcon, XIcon } from "./icons";
 
 const SWIPE_PX = 110;
@@ -65,7 +65,7 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen }: P
     if (target.closest("[data-read]")) readTimer.current = setTimeout(onRead, DOUBLE_TAP_MS);
   }
 
-  const date = item.kind !== "book" ? shortDate(item.published_at) : "";
+  const date = item.kind !== "book" && item.kind !== "music" ? shortDate(item.published_at) : "";
   const meta = (
     <p className="meta">
       <span className="meta-source">{item.kind === "video" && item.author ? item.author : sourceLabel(item)}</span>
@@ -99,6 +99,8 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen }: P
           <VideoBody item={item} active={active} meta={meta} />
         ) : item.kind === "book" ? (
           <BookBody item={item} />
+        ) : item.kind === "music" ? (
+          <MusicBody item={item} active={active} />
         ) : photo ? (
           <div className="photo-body">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -133,10 +135,12 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen }: P
         <button className={`rail-btn nope ${rating === -1 ? "on" : ""}`} onClick={() => onRate(rating === -1 ? null : -1)} aria-pressed={rating === -1} title="Passo (←)">
           <span className="rail-dot"><XIcon /></span><span>Passo</span>
         </button>
-        <button className="rail-btn" onClick={onRead} title="Ler (Enter)">
-          <span className="rail-dot"><ReadIcon /></span><span>Ler</span>
-        </button>
-        <button className="rail-btn" onClick={onOpen} title="Abrir o original (O)">
+        {item.kind !== "music" && (
+          <button className="rail-btn" onClick={onRead} title="Ler (Enter)">
+            <span className="rail-dot"><ReadIcon /></span><span>Ler</span>
+          </button>
+        )}
+        <button className="rail-btn" onClick={onOpen} title={item.kind === "music" ? "Abrir no Spotify (O)" : "Abrir o original (O)"}>
           <span className="rail-dot"><ExternalIcon /></span><span>Abrir</span>
         </button>
       </div>
@@ -237,6 +241,51 @@ function BookBody({ item }: { item: Item }) {
           {item.explore && <span className="sticker">descoberta</span>}
         </p>
       </footer>
+    </div>
+  );
+}
+
+/**
+ * Música: a capa do álbum no cartaz laranja. Tocar abre o player do Spotify (só então carrega o iframe, como no
+ * vídeo): quem está logado no Spotify com Premium neste navegador ouve a faixa inteira; os demais, um trecho de 30 s.
+ * Sai da tela = descarrega o player e a música para.
+ */
+function MusicBody({ item, active }: { item: Item; active: boolean }) {
+  const [playing, setPlaying] = useState(false);
+  const [coverOk, setCoverOk] = useState(true);
+  const id = spotifyTrackId(item.url);
+  const year = item.published_at ? new Date(item.published_at).getFullYear() : null;
+  const album = (item.summary ?? "").split("Álbum:")[1]?.replace(/\s*\(\d{4}\)\s*$/, "").trim(); // o ano já vem de published_at
+  const show = playing && active && id;
+  return (
+    <div className="music-body">
+      {show ? (
+        <iframe
+          className="music-player"
+          src={`https://open.spotify.com/embed/track/${id}?utm_source=generator&theme=0`}
+          title={`Spotify: ${item.title}`}
+          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+          loading="lazy"
+        />
+      ) : (
+        <button className="music-art" onClick={() => setPlaying(true)} disabled={!id} aria-label={`Ouvir: ${item.title}, ${item.author ?? ""}`}>
+          {item.image_url && coverOk && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={item.image_url} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => setCoverOk(false)} />
+          )}
+          {id && <span className="play"><PlayIcon size={30} /></span>}
+        </button>
+      )}
+      <div className="music-text" data-read>
+        <h2 className="title title-mid">{item.title}</h2>
+        <p className="byline">{item.author}</p>
+        <p className="meta">
+          <span>{album ? `${album}` : "Single"}</span>
+          {year && <><span aria-hidden="true">·</span><span>{year}</span></>}
+          {item.explore && <span className="sticker" title="Fora do seu padrão: ajuda o modelo a descobrir novos gostos">descoberta</span>}
+        </p>
+        <p className="music-spotify">{show ? "Toque em ▶ no player. Logado no Spotify Premium, toca inteira." : "Toque na capa para ouvir no Spotify"}</p>
+      </div>
     </div>
   );
 }

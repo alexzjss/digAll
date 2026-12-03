@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { CATEGORIES, requireUser, supabase, type Kind } from "@/lib/supabase";
+import { CATEGORIES, requireUser, spotifyStatus, supabase, type Kind } from "@/lib/supabase";
 import { disablePush, enablePush, pushStatus, type PushStatus } from "@/lib/push";
 import { KIND } from "@/components/icons";
 import KeywordPicker, { type Blocked } from "@/components/KeywordPicker";
@@ -19,6 +19,14 @@ const PUSH_TEXT: Record<PushStatus, string> = {
   on: "Ativadas neste aparelho. Você recebe um aviso quando o digest do dia ficar pronto.",
 };
 
+const SPOTIFY_RESULT: Record<string, string> = {
+  ok: "Spotify conectado.",
+  denied: "Você não autorizou o acesso no Spotify. Tudo bem: as músicas continuam, só sem usar o seu gosto.",
+  unconfigured: "A conexão com o Spotify ainda não foi configurada no servidor (faltam SPOTIFY_CLIENT_ID e SPOTIFY_CLIENT_SECRET).",
+  invalid: "A conexão expirou ou veio de outra aba. Tente conectar de novo.",
+  error: "Não deu para concluir a conexão com o Spotify. Tente de novo.",
+};
+
 export default function Perfil() {
   const [uid, setUid] = useState<string | null>(null);
   const [account, setAccount] = useState<{ name: string; email: string; avatar: string | null } | null>(null);
@@ -33,9 +41,18 @@ export default function Perfil() {
   const [push, setPush] = useState<PushStatus | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [musicPerDay, setMusicPerDay] = useState(2);
+  const [spotify, setSpotify] = useState<{ connected: boolean; name: string | null } | null>(null);
+  const [spotifyMsg, setSpotifyMsg] = useState<string | null>(null);
 
   useEffect(() => {
     loadCatalog().then(setCatalog).catch(() => setCatalogError(true));
+    spotifyStatus().then(setSpotify).catch(() => setSpotify({ connected: false, name: null }));
+    const back = new URLSearchParams(window.location.search).get("spotify");
+    if (back) {
+      setSpotifyMsg(SPOTIFY_RESULT[back] ?? null);
+      window.history.replaceState(null, "", "/perfil");
+    }
     requireUser().then(async (id) => {
       if (!id) return;
       setUid(id);
@@ -49,11 +66,12 @@ export default function Perfil() {
       likedTexts(id).then(setLiked).catch(() => {});
       const { data: row } = await supabase
         .from("profiles")
-        .select("about, avoid, notes, topics, categories, about_tags, avoid_tags, notes_tags")
+        .select("about, avoid, notes, topics, categories, about_tags, avoid_tags, notes_tags, music_per_day")
         .eq("id", id)
         .single();
       if (row) {
         setCategories(CATEGORIES.filter((c) => (row.categories ?? CATEGORIES).includes(c)));
+        setMusicPerDay(row.music_per_day ?? 2);
         setTags({ topics: row.topics ?? [], about: row.about_tags ?? [], avoid: row.avoid_tags ?? [], notes: row.notes_tags ?? [] });
         setLegacy({ about: row.about ?? "", avoid: row.avoid ?? "", notes: row.notes ?? "" });
       }
@@ -102,6 +120,7 @@ export default function Perfil() {
     // o texto livre antigo foi convertido em palavras-chave: limpa os campos antigos junto
     const { error } = await supabase.from("profiles").update({
       categories,
+      music_per_day: musicPerDay,
       topics: tags.topics,
       about_tags: tags.about,
       avoid_tags: tags.avoid,
@@ -110,6 +129,14 @@ export default function Perfil() {
     }).eq("id", uid);
     if (!error) setLegacy({ about: "", avoid: "", notes: "" });
     setStatus(error ? `Erro: ${error.message}` : "Salvo! O modelo usa o novo perfil a partir do próximo digest.");
+  }
+
+  async function disconnectSpotify() {
+    const r = await fetch("/api/spotify/disconnect", { method: "POST" });
+    if (r.ok) {
+      setSpotify({ connected: false, name: null });
+      setSpotifyMsg("Spotify desconectado. Para revogar o acesso também no Spotify, use spotify.com/account/apps.");
+    } else setSpotifyMsg("Não deu para desconectar agora. Tente de novo.");
   }
 
   async function togglePush() {
@@ -156,6 +183,30 @@ export default function Perfil() {
               );
             })}
           </div>
+        </fieldset>
+
+        <fieldset className="group">
+          <legend>Música</legend>
+          <p className="hint">Quantas músicas entram no seu digest por dia. Elas vêm depois dos itens das categorias e não têm aba própria. Gostei e passo ensinam o seu gosto musical.</p>
+          <div className="filters" role="group" aria-label="Músicas por dia">
+            {[0, 1, 2, 3].map((n) => (
+              <button type="button" key={n} aria-pressed={musicPerDay === n} aria-label={n === 0 ? "Sem músicas" : `${n} por dia`} className="cat-music" onClick={() => setMusicPerDay(n)}>
+                {n === 0 ? "Desligado" : n}
+              </button>
+            ))}
+          </div>
+          <p className="hint">
+            {spotify?.connected
+              ? `Conectado ao Spotify${spotify.name ? ` como ${spotify.name}` : ""}. As sugestões partem dos seus artistas mais ouvidos e cada gostei numa música vai para a playlist privada “digAll” na sua conta.`
+              : "Conecte o Spotify para as sugestões partirem dos seus artistas mais ouvidos e para guardar o que você curtir numa playlist “digAll”. Sem conectar, as músicas funcionam do mesmo jeito e aprendem só com os seus gostei e passo."}
+          </p>
+          {spotify && (spotify.connected ? (
+            <button type="button" className="btn" onClick={disconnectSpotify}>Desconectar o Spotify</button>
+          ) : (
+            <a className="btn primary" href="/api/spotify/login">Conectar o Spotify</a>
+          ))}
+          <p className="hint">Para ouvir a música inteira, esteja logado no Spotify Premium neste navegador. Sem isso, o player toca um trecho de 30 s.</p>
+          {spotifyMsg && <p className="muted" role="status">{spotifyMsg}</p>}
         </fieldset>
 
         <fieldset className="group">

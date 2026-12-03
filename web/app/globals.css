@@ -31,6 +31,7 @@
   --paper-c: #b8f03c;
   --video: #ff5aa8;
   --book: #6fd6ff;
+  --music: #ff8a3d;
   --accent: var(--paper);
   --on: var(--ink);
   --font: "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -46,6 +47,7 @@
 .cat-paper, .card-paper, .sheet-paper { --accent: var(--paper-c); }
 .cat-video, .card-video, .sheet-video { --accent: var(--video); }
 .cat-book, .card-book, .sheet-book { --accent: var(--book); }
+.cat-music, .card-music, .sheet-music { --accent: var(--music); }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--ink); color: var(--paper); }
@@ -218,6 +220,23 @@ h1, h2, h3 { text-wrap: balance; }
 .book-meta strong { font-size: 17px; font-weight: 800; }
 .book-meta em { font-style: normal; opacity: 0.8; }
 .book-meta .sticker { align-self: flex-start; margin: 6px 0 0; }
+
+/* música: capa grande no cartaz laranja; tocar abre o player do Spotify (completo se a pessoa estiver logada
+   no Spotify com Premium neste navegador; senão, trecho de 30 s) */
+.music-body { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 18px; padding: 18px 0 0; }
+.music-art {
+  position: relative; flex: none; width: calc(100% - 76px); aspect-ratio: 1; background: var(--ink);
+  border-radius: 0 10px 10px 0; overflow: hidden; display: grid; place-items: center; color: var(--music);
+}
+.music-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.music-art:hover .play { transform: scale(1.06); }
+.music-art:active .play { transform: scale(0.96); }
+.music-art:disabled { cursor: default; }
+.music-player { flex: none; width: calc(100% - 76px); height: 152px; border: 0; border-radius: 0 12px 12px 0; background: var(--ink); color-scheme: normal; }
+.music-text { position: relative; margin-top: auto; padding: 0 84px 22px 20px; display: flex; flex-direction: column; gap: 10px; }
+.music-text .title { font-size: clamp(30px, 8.4vw, 46px); }
+.music-text .byline { font-size: 18px; font-weight: 800; opacity: 1; }
+.music-spotify { font-size: 13px; font-weight: 800; opacity: 0.75; }
 
 /* carimbos do swipe: círculo de caneta em GOSTEI, risco em PASSO */
 .stamp {
@@ -535,13 +554,14 @@ textarea::placeholder, input::placeholder { color: var(--paper-3); }
   .placard-body, .video-text, .book-body { padding-right: 22px; }
   .caption { padding-right: 18px; }
   .stamp-nope { right: 24px; }
-  .video-frame { width: 100%; border-radius: 0; }
+  .video-frame, .music-art, .music-player { width: 100%; border-radius: 0; }
+  .music-text { padding-right: 22px; }
   .grid { margin: 0; }
 }
 
 @media (max-width: 380px) {
   .tab { padding: 10px 8px 12px; font-size: 14px; }
-  .placard-body, .video-text, .book-body { padding-right: 78px; }
+  .placard-body, .video-text, .book-body, .music-text { padding-right: 78px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

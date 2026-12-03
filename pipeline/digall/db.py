@@ -145,7 +145,7 @@ def user_state(conn, uid, categories) -> UserState:
     prof = conn.execute("select embedding, avoid_embedding from profiles where id=%s", (uid,)).fetchone()
     rated = conn.execute(
         """select i.embedding, i.kind, r.rating from ratings r join items i on i.id=r.item_id
-           where r.user_id=%s and i.embedding is not null""",
+           where r.user_id=%s and i.embedding is not null and i.kind <> 'music'""",
         (uid,),
     ).fetchall()
     liked = [(e, k) for e, k, r in rated if r == 1]
@@ -154,6 +154,7 @@ def user_state(conn, uid, categories) -> UserState:
         """select i.embedding from items i where i.id in (
              select distinct e.item_id from events e where e.user_id=%s and e.kind in ('click','expand')
              and e.created_at > now() - interval '90 days')
+           and i.kind <> 'music'
            and not exists (select 1 from ratings r where r.user_id=%s and r.item_id=i.id)""",
         (uid, uid),
     ).fetchall()
@@ -161,6 +162,7 @@ def user_state(conn, uid, categories) -> UserState:
     views = conn.execute(
         """select i.embedding, max(e.value) from events e join items i on i.id=e.item_id
            where e.user_id=%s and e.kind='view' and e.created_at > now() - interval '90 days'
+             and i.kind <> 'music'
              and not exists (select 1 from ratings r where r.user_id=e.user_id and r.item_id=e.item_id)
              and not exists (select 1 from events c where c.user_id=e.user_id and c.item_id=e.item_id
                              and c.kind in ('click','expand'))
@@ -170,7 +172,8 @@ def user_state(conn, uid, categories) -> UserState:
     stats = {}
     for explore, likes, n in conn.execute(
         """select f.explore, count(*) filter (where r.rating=1), count(*)
-           from feed f left join ratings r on r.user_id=f.user_id and r.item_id=f.item_id
+           from feed f join items i on i.id=f.item_id and i.kind <> 'music'
+           left join ratings r on r.user_id=f.user_id and r.item_id=f.item_id
            where f.user_id=%s and f.day > current_date - 30 group by f.explore""",
         (uid,),
     ).fetchall():
@@ -195,7 +198,7 @@ def candidates(conn, uid, days: int, book_days: int = 60):
     """Itens ainda não vistos pela pessoa. Livros não envelhecem: janela maior."""
     rows = conn.execute(
         """select i.id, i.kind, i.embedding from items i
-           where i.embedding is not null
+           where i.embedding is not null and i.kind <> 'music'
              and i.fetched_at > now() - make_interval(days => case when i.kind='book' then %s else %s end)
              and not exists (select 1 from feed f where f.user_id=%s and f.item_id=i.id)
              and not exists (select 1 from ratings r where r.user_id=%s and r.item_id=i.id)
@@ -271,3 +274,58 @@ def push_subscriptions(conn):
 def delete_push_subscriptions(conn, ids):
     if ids:
         conn.execute("delete from push_subscriptions where id = any(%s)", (list(ids),))
+
+
+# ---------- músicas do digest ----------
+def music_users(conn):
+    """[(id, músicas por dia, refresh token do Spotify ou None)] de quem não desligou as músicas."""
+    return conn.execute(
+        """select p.id, p.music_per_day, c.refresh_token
+           from profiles p left join spotify_connections c on c.user_id = p.id and c.revoked_at is null
+           where p.music_per_day > 0"""
+    ).fetchall()
+
+
+def has_music_today(conn, uid, day) -> bool:
+    return conn.execute(
+        """select 1 from feed f join items i on i.id=f.item_id
+           where f.user_id=%s and f.day=%s and i.kind='music' limit 1""",
+        (uid, day),
+    ).fetchone() is not None
+
+
+def music_feedback(conn, uid):
+    """[(embedding, artista, resumo, nota)] das músicas que a pessoa avaliou."""
+    return conn.execute(
+        """select i.embedding, i.author, i.summary, r.rating from ratings r join items i on i.id=r.item_id
+           where r.user_id=%s and i.kind='music'""",
+        (uid,),
+    ).fetchall()
+
+
+def music_pool(conn, uid, days: int):
+    """Faixas já coletadas que a pessoa ainda não viu nem avaliou: (ids, urls, artistas, matriz de vetores)."""
+    rows = conn.execute(
+        """select i.id, i.url, coalesce(i.author,''), i.embedding from items i
+           where i.kind='music' and i.embedding is not null
+             and i.fetched_at > now() - make_interval(days => %s)
+             and not exists (select 1 from feed f where f.user_id=%s and f.item_id=i.id)
+             and not exists (select 1 from ratings r where r.user_id=%s and r.item_id=i.id)""",
+        (days, uid, uid),
+    ).fetchall()
+    X = np.asarray([_np(r[3]) for r in rows], dtype=np.float32) if rows else np.zeros((0, 384), np.float32)
+    return [r[0] for r in rows], [r[1] for r in rows], [r[2] for r in rows], X
+
+
+def append_feed(conn, uid, day, rows):
+    """Acrescenta faixas ao fim do digest de hoje. rows: [(item_id, score, explore)]"""
+    start = conn.execute("select coalesce(max(position), -1) + 1 from feed where user_id=%s and day=%s", (uid, day)).fetchone()[0]
+    write_feed(conn, uid, day, [(i, start + k, s, e) for k, (i, s, e) in enumerate(rows)])
+
+
+def set_spotify_refresh_token(conn, uid, token):
+    conn.execute("update spotify_connections set refresh_token=%s, updated_at=now() where user_id=%s", (token, uid))
+
+
+def revoke_spotify(conn, uid):
+    conn.execute("update spotify_connections set revoked_at=now() where user_id=%s", (uid,))

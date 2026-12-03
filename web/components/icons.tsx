@@ -1,5 +1,5 @@
 // Ícones desenhados em SVG: grade 24×24, traço 2, pontas arredondadas (mesmo desenho do canvas de ícones).
-import type { Kind } from "@/lib/supabase";
+import type { ItemKind } from "@/lib/supabase";
 
 type P = { size?: number; filled?: boolean };
 const base = (size = 24) => ({
@@ -21,6 +21,9 @@ export const VideoIcon = ({ size }: P) => (
 );
 export const BookIcon = ({ size }: P) => (
   <svg {...base(size)}><path d="M12 6.5C10 5 7 4.5 4 4.5v13c3 0 6 .5 8 2 2-1.5 5-2 8-2v-13c-3 0-6 .5-8 2z" /><path d="M12 6.5v13" /></svg>
+);
+export const MusicIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M9 18V6l11-2v12" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>
 );
 export const HeartIcon = ({ size, filled }: P) => (
   <svg {...base(size)} fill={filled ? "currentColor" : "none"}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg>
@@ -60,9 +63,10 @@ export const Mark = ({ size = 32 }: { size?: number }) => (
   </svg>
 );
 
-export const KIND: Record<Kind, { label: string; tab: string; Icon: (p: P) => React.ReactElement }> = {
+export const KIND: Record<ItemKind, { label: string; tab: string; Icon: (p: P) => React.ReactElement }> = {
   news: { label: "Notícia", tab: "Notícias", Icon: NewsIcon },
   paper: { label: "Paper", tab: "Papers", Icon: PaperIcon },
   video: { label: "Vídeo", tab: "Vídeos", Icon: VideoIcon },
   book: { label: "Livro", tab: "Livros", Icon: BookIcon },
+  music: { label: "Música", tab: "Música", Icon: MusicIcon },
 };

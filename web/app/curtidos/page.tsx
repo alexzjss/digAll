@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CATEGORIES, requireUser, supabase, type Item, type Kind } from "@/lib/supabase";
+import { CATEGORIES, requireUser, supabase, type Item, type ItemKind } from "@/lib/supabase";
 import { openOriginal, saveRating, sourceLabel, youtubeId } from "@/lib/signals";
 import { HeartIcon, KIND } from "@/components/icons";
 
@@ -11,7 +11,7 @@ type Liked = Item & { liked_at: string };
 export default function Curtidos() {
   const [userId, setUserId] = useState<string | null>(null);
   const [items, setItems] = useState<Liked[] | null>(null);
-  const [filter, setFilter] = useState<Kind | "all">("all");
+  const [filter, setFilter] = useState<ItemKind | "all">("all");
   const [removed, setRemoved] = useState<Set<number>>(new Set());
 
   useEffect(() => {
@@ -32,10 +32,15 @@ export default function Curtidos() {
     setRemoved(next);
     const ok = await saveRating(userId, item, isRemoved ? 1 : null);
     if (!ok) setRemoved(removed);
+    // música: mantém a playlist "digAll" do Spotify em sincronia (sem conexão, a rota só responde 401 e nada acontece)
+    else if (item.kind === "music") {
+      fetch("/api/spotify/like", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: item.url, like: isRemoved }) }).catch(() => {});
+    }
   }
 
   const shown = (items ?? []).filter((i) => filter === "all" || i.kind === filter);
-  const counts = Object.fromEntries(CATEGORIES.map((c) => [c, (items ?? []).filter((i) => i.kind === c).length]));
+  const kinds: ItemKind[] = [...CATEGORIES, "music"];
+  const counts = Object.fromEntries(kinds.map((c) => [c, (items ?? []).filter((i) => i.kind === c).length]));
 
   return (
     <main className="page">
@@ -46,7 +51,7 @@ export default function Curtidos() {
 
       <div className="filters" role="group" aria-label="Filtrar por categoria">
         <button aria-pressed={filter === "all"} onClick={() => setFilter("all")}>Tudo <small>{items?.length ?? 0}</small></button>
-        {CATEGORIES.map((c) => (
+        {kinds.filter((c) => c !== "music" || counts.music > 0).map((c) => (
           <button key={c} aria-pressed={filter === c} className={`cat-${c}`} onClick={() => setFilter(c)}>
             {KIND[c].tab} <small>{counts[c]}</small>
           </button>
@@ -61,7 +66,7 @@ export default function Curtidos() {
           <Link href="/" className="btn primary">Ir para o feed</Link>
         </div>
       )}
-      {items && items.length > 0 && shown.length === 0 && <p className="muted empty-filter">Nenhum {KIND[filter as Kind].label.toLowerCase()} curtido ainda.</p>}
+      {items && items.length > 0 && shown.length === 0 && <p className="muted empty-filter">Nenhum {KIND[filter as ItemKind].label.toLowerCase()} curtido ainda.</p>}
 
       <ul className="grid">
         {shown.map((it) => {
@@ -72,7 +77,7 @@ export default function Curtidos() {
                 {tileImage(it) && <TileImage src={tileImage(it)!} />}
                 <span className="tile-text">
                   <strong>{it.kind === "book" ? `“${(it.summary ?? "").slice(0, 90)}${(it.summary ?? "").length > 90 ? "…" : ""}”` : it.title}</strong>
-                  <small>{it.kind === "book" ? it.author : sourceLabel(it)}</small>
+                  <small>{it.kind === "book" || it.kind === "music" ? it.author : sourceLabel(it)}</small>
                 </span>
               </button>
               <button className={`tile-heart ${off ? "" : "on"}`} onClick={() => toggle(it)} aria-pressed={!off} aria-label={off ? "Curtir de novo" : "Remover dos curtidos"}>

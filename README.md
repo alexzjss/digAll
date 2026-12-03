@@ -1,7 +1,7 @@
 # digAll
 
 Feed pessoal no formato Reels/TikTok, dividido em **Notícias · Papers · Vídeos · Livros**.
-Todo dia chega um **digest com 1 item de cada categoria**; depois, cada aba vira um feed infinito
+Todo dia chega um **digest com 1 item de cada categoria** e **1 a 3 músicas** (Spotify, opcional); depois, cada aba vira um feed infinito
 que aprende com você. Arraste para a direita (gostei) ou para a esquerda (não curti).
 100% gratuito e sem servidor próprio: GitHub Actions + Supabase (free) + Vercel (Hobby).
 
@@ -52,7 +52,7 @@ e tempo de cada card na tela (passou em menos de 2 s = leve negativo; ficou mais
 ## Setup (≈ 20 min)
 
 1. **Supabase** (supabase.com, plano free) → novo projeto.
-   - SQL Editor → cole e rode, em ordem, `supabase/migrations/0001_init.sql`, `0002_images.sql` e `0003_reels.sql`.
+   - SQL Editor → cole e rode, em ordem, todos os arquivos de `supabase/migrations/` (`0001_init.sql` … `0005_music.sql`).
    - Authentication → Sign In / Providers → deixe **"Allow new users to sign up"** ligado (o cadastro é aberto) e ative o provedor **Google**.
    - Authentication → URL Configuration → *Site URL* = a URL da Vercel.
    - Connect → copie a *connection string* (Session pooler, porta 5432) para usar como `DATABASE_URL`.
@@ -64,9 +64,33 @@ e tempo de cada card na tela (passou em menos de 2 s = leve negativo; ficou mais
    - Vercel: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` = chave pública.
    - GitHub → Secrets: `VAPID_PRIVATE_KEY` = chave privada; Variables: `VAPID_SUBJECT` = `mailto:voce@exemplo.com`.
    - No iPhone, o push só funciona com o app adicionado à tela inicial (iOS 16.4+).
-5. Entre no app, preencha **/perfil** e rode o workflow de novo (ou espere o dia seguinte).
+5. **Músicas e Spotify (opcional)**. Sem isto o digest simplesmente não tem músicas.
+   - developer.spotify.com/dashboard → *Create app*; em *Redirect URIs* cadastre `https://<seu-site>/api/spotify/callback`
+     (o Spotify só aceita https, ou `http://127.0.0.1:<porta>` em desenvolvimento).
+   - Vercel: `SPOTIFY_CLIENT_ID` e `SPOTIFY_CLIENT_SECRET` (habilitam o botão "Conectar o Spotify" no perfil).
+   - GitHub → Secrets: os mesmos dois (o job diário usa a busca do Spotify). `LASTFM_API_KEY` é opcional (last.fm/api, grátis)
+     e habilita "artistas parecidos", o que mais melhora a descoberta.
+   - Atenção: apps do Spotify em *Development Mode* exigem que o dono do app tenha **Premium** e aceitam no máximo
+     **5 usuários** autorizados (Settings → User Management do app). Quem não estiver na lista continua recebendo músicas,
+     só não consegue conectar a conta. Passar disso exige pedir *extended quota* ao Spotify.
+6. Entre no app, preencha **/perfil** e rode o workflow de novo (ou espere o dia seguinte).
 
 > O Supabase free pausa projetos depois de 7 dias sem uso. O job diário mantém o seu ativo.
+
+## Músicas
+
+Cada pessoa recebe de 0 a 3 músicas por dia (ajuste em **Perfil → Música**), depois dos itens das categorias. Não é uma
+categoria: não tem aba nem feed infinito, e curtir uma música ensina só o gosto musical (não mexe nas notícias, papers etc.).
+
+- **Escolha** (`pipeline/digall/music.py`): gosto = artistas e gêneros mais ouvidos (se conectou o Spotify) + músicas que você
+  curtiu/rejeitou. Busca candidatas por gênero e, com Last.fm, por artistas parecidos; ranqueia por similaridade de embedding,
+  com ~25% de descoberta e no máximo uma faixa por artista no dia. Sem conexão e sem notas, usa gêneros padrão (`sources.yaml`).
+- **Conexão** (Perfil → Conectar o Spotify): OAuth no servidor do app. O token fica numa tabela que o navegador não lê; escopos
+  mínimos `user-top-read` e `playlist-modify-private`. Cada 👍 numa música entra na playlist privada **digAll** da sua conta (e sai ao desfazer).
+- **Tocar**: embed do Spotify, carregado só ao tocar na capa. Logado no Spotify **Premium** neste navegador, toca a música inteira;
+  sem Premium (ou sem login), um trecho de 30 s. Não exige Premium de quem usa o digAll.
+- A API do Spotify perdeu as recomendações e outros endpoints em 2024–2026; o digAll usa só os que sobraram
+  (busca com no máx. 10 resultados, `/me/top`, playlists).
 
 ## Personalizar fontes
 

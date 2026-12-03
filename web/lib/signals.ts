@@ -50,11 +50,17 @@ export function youtubeId(url: string): string | null {
   }
 }
 
+export function spotifyTrackId(url: string): string | null {
+  const m = /open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]+)/.exec(url);
+  return m ? m[1] : null;
+}
+
 export function sourceLabel(item: Pick<Item, "source">) {
   const s = item.source;
   if (s === "gutenberg") return "Project Gutenberg";
   if (s === "zenquotes") return "ZenQuotes";
   if (s === "arxiv") return "arXiv";
+  if (s === "spotify") return "Spotify";
   return s.includes(":") ? s.split(":").slice(1).join(":") : s;
 }
 

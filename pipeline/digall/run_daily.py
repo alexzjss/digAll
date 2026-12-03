@@ -6,6 +6,7 @@
   4. Vetoriza os itens novos.
   5. Para cada pessoa: recalcula os vetores de interesse (geral e por categoria, usados pelo feed
      infinito no Postgres) e grava o digest de hoje: 1 item por categoria ligada.
+  5b. Acrescenta 1–3 músicas (Spotify) ao digest de cada pessoa que não as desligou (digall/music.py).
   6. Completa imagens, limpa itens antigos e envia a notificação 'seu digest chegou'.
 
 Uso:  python -m digall.run_daily [--force] [--skip-fetch]
@@ -22,7 +23,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import yaml
 
-from digall import db, enrich, push, rank
+from digall import db, enrich, music, push, rank
 from digall.embed import embed, text_vector
 from digall.keywords import keyphrases
 from digall.models import CATEGORIES
@@ -45,6 +46,17 @@ def build_queries(conn, user_rows, per_user: int = 4, cap: int = 40) -> list[str
             seen.add(q.lower())
             out.append(q)
     return out[:cap]
+
+
+def embed_pending(conn) -> int:
+    """Vetoriza os itens que ainda não têm embedding (coleta do dia e faixas de música)."""
+    missing = db.items_missing_embedding(conn)
+    for start in range(0, len(missing), 256):
+        batch = missing[start : start + 256]
+        vecs = embed([f"{t}. {s}"[:2000] for _, t, s in batch])
+        db.set_item_embeddings(conn, [r[0] for r in batch], list(vecs))
+        conn.commit()
+    return len(missing)
 
 
 def main() -> None:
@@ -74,13 +86,7 @@ def main() -> None:
             items = feeds.fetch_all(cfg) + arxiv.fetch(cfg, queries) + books.fetch(cfg)
             log.info("novos itens: %d", db.upsert_items(conn, items))
             conn.commit()
-        missing = db.items_missing_embedding(conn)
-        for start in range(0, len(missing), 256):
-            batch = missing[start : start + 256]
-            vecs = embed([f"{t}. {s}"[:2000] for _, t, s in batch])
-            db.set_item_embeddings(conn, [r[0] for r in batch], list(vecs))
-            conn.commit()
-        log.info("itens vetorizados: %d", len(missing))
+        log.info("itens vetorizados: %d", embed_pending(conn))
 
         # 4b) temas "Em alta" para o seletor de palavras-chave (extraídos dos itens recentes, sem LLM)
         trending = keyphrases(db.recent_item_texts(conn), embed, top_n=30)
@@ -120,6 +126,13 @@ def main() -> None:
                 "digest %s: %s (exploração %.0f%%, 👍%d 👎%d)",
                 uid, [kinds[i] for i, _, _ in picks], rate * 100, len(u.liked), len(u.disliked),
             )
+
+        # 5b) músicas: 1–3 faixas por pessoa, depois dos itens das categorias. Uma falha aqui nunca derruba o digest.
+        try:
+            log.info("pessoas com músicas novas: %d", music.run(conn, cfg.get("music", {}), today, rng, lambda: embed_pending(conn)))
+        except Exception:
+            conn.rollback()
+            log.exception("etapa de músicas falhou; digests seguem sem elas")
 
         # 6a) imagens: completa og:image das notícias recentes (em paralelo: são requisições lentas)
         todo = db.recent_items_missing_image(conn)

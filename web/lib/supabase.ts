@@ -18,6 +18,8 @@ export const supabase = createBrowserClient(baseUrl(process.env.NEXT_PUBLIC_SUPA
 
 export type Kind = "news" | "paper" | "video" | "book";
 export const CATEGORIES: Kind[] = ["news", "paper", "video", "book"];
+/** Música não é categoria (sem aba nem feed infinito): são 1–3 faixas por dia dentro do digest. */
+export type ItemKind = Kind | "music";
 export type Rating = -1 | 1 | null;
 
 /** Um item como o app o mostra (vem do digest `feed_view`, do feed infinito `next_items` ou de `liked_view`). */
@@ -25,7 +27,7 @@ export type Item = {
   item_id: number;
   url: string;
   source: string;
-  kind: Kind;
+  kind: ItemKind;
   title: string;
   summary: string | null;
   author: string | null;
@@ -34,6 +36,13 @@ export type Item = {
   explore?: boolean;
   rating?: Rating;
 };
+
+/** `spotify_status()`: a conexão da pessoa com o Spotify, sem nunca expor o token. */
+export async function spotifyStatus(): Promise<{ connected: boolean; name: string | null }> {
+  const { data } = await supabase.rpc("spotify_status");
+  const row = (data as { connected: boolean; display_name: string | null }[] | null)?.[0];
+  return { connected: !!row?.connected, name: row?.display_name ?? null };
+}
 
 /** O middleware já barra quem não tem sessão; isto é a rede de segurança (sessão expirada com a aba aberta). */
 export async function requireUser(): Promise<string | null> {

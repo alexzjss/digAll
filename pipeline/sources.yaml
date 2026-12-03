@@ -77,6 +77,17 @@ books:
     - { id: 54829, title: "Memórias Póstumas de Brás Cubas", author: "Machado de Assis" }
     - { id: 55752, title: "Dom Casmurro", author: "Machado de Assis" }
 
+music:
+  # 1–3 músicas por dia no digest de cada pessoa (profiles.music_per_day). Precisa dos segredos
+  # SPOTIFY_CLIENT_ID e SPOTIFY_CLIENT_SECRET; sem eles a etapa é pulada. LASTFM_API_KEY é opcional
+  # (habilita "artistas parecidos", o que mais melhora a descoberta).
+  market: BR
+  queries_per_user: 6   # buscas no Spotify por pessoa por dia (10 faixas cada)
+  pool_days: 30         # faixas já coletadas que ainda podem ser sugeridas
+  explore: 0.25         # chance de uma vaga virar descoberta
+  # Gêneros de quem ainda não tem gosto conhecido (nem conexão, nem notas em músicas)
+  default_genres: [mpb, bossa nova, samba, jazz, indie, rock alternativo, eletrônica, hip hop, soul, folk, música clássica, pop, reggae, funk, ambient]
+
 limits:
   per_feed: 30          # máx. itens por feed RSS
   keep_days: 60         # itens nunca mostrados/avaliados mais velhos que isso são apagados
