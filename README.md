@@ -49,48 +49,21 @@ No **Perfil** dá para desligar categorias e ativar a notificação diária.
 Sinais usados: ♥/✕ (explícitos); clique, leitura na aba que sobe, tempo fora do app depois de abrir o original
 e tempo de cada card na tela (passou em menos de 2 s = leve negativo; ficou mais de 10 s = leve positivo).
 
-## Setup (≈ 20 min)
+## Setup
 
-1. **Supabase** (supabase.com, plano free) → novo projeto.
-   - SQL Editor → cole e rode, em ordem, todos os arquivos de `supabase/migrations/` (`0001_init.sql` … `0005_music.sql`).
-   - Authentication → Sign In / Providers → deixe **"Allow new users to sign up"** ligado (o cadastro é aberto) e ative o provedor **Google**.
-   - Authentication → URL Configuration → *Site URL* = a URL da Vercel.
-   - Connect → copie a *connection string* (Session pooler, porta 5432) para usar como `DATABASE_URL`.
-2. **GitHub** → Settings → Secrets and variables → Actions → crie `DATABASE_URL`.
-   Actions → *digest-diario* → **Run workflow** para a primeira execução.
-3. **Vercel** → importe o repo com *Root Directory* = `web` e defina
-   `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON` (Supabase → Project Settings → API).
-4. **Notificação diária (opcional)** → gere um par de chaves VAPID com `npx web-push generate-vapid-keys`.
-   - Vercel: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` = chave pública.
-   - GitHub → Secrets: `VAPID_PRIVATE_KEY` = chave privada; Variables: `VAPID_SUBJECT` = `mailto:voce@exemplo.com`.
-   - No iPhone, o push só funciona com o app adicionado à tela inicial (iOS 16.4+).
-5. **Músicas e Spotify (opcional)**. Sem isto o digest simplesmente não tem músicas.
-   - developer.spotify.com/dashboard → *Create app*; em *Redirect URIs* cadastre `https://<seu-site>/api/spotify/callback`
-     (o Spotify só aceita https, ou `http://127.0.0.1:<porta>` em desenvolvimento).
-   - Vercel: `SPOTIFY_CLIENT_ID` e `SPOTIFY_CLIENT_SECRET` (habilitam o botão "Conectar o Spotify" no perfil).
-   - GitHub → Secrets: os mesmos dois (o job diário usa a busca do Spotify). `LASTFM_API_KEY` é opcional (last.fm/api, grátis)
-     e habilita "artistas parecidos", o que mais melhora a descoberta.
-   - Atenção: apps do Spotify em *Development Mode* exigem que o dono do app tenha **Premium** e aceitam no máximo
-     **5 usuários** autorizados (Settings → User Management do app). Quem não estiver na lista continua recebendo músicas,
-     só não consegue conectar a conta. Passar disso exige pedir *extended quota* ao Spotify.
-6. Entre no app, preencha **/perfil** e rode o workflow de novo (ou espere o dia seguinte).
-
-> O Supabase free pausa projetos depois de 7 dias sem uso. O job diário mantém o seu ativo.
+O banco, as chaves e o deploy são configurados em privado e não ficam documentados neste repositório.
+As variáveis que o app e o job diário leem estão em `web/.env.example` e em `.github/workflows/daily.yml`.
 
 ## Músicas
 
 Cada pessoa recebe de 0 a 3 músicas por dia (ajuste em **Perfil → Música**), depois dos itens das categorias. Não é uma
 categoria: não tem aba nem feed infinito, e curtir uma música ensina só o gosto musical (não mexe nas notícias, papers etc.).
 
-- **Escolha** (`pipeline/digall/music.py`): gosto = artistas e gêneros mais ouvidos (se conectou o Spotify) + músicas que você
-  curtiu/rejeitou. Busca candidatas por gênero e, com Last.fm, por artistas parecidos; ranqueia por similaridade de embedding,
+- **Escolha** (`pipeline/digall/music.py`): gosto = artistas e gêneros mais ouvidos (se a pessoa conectou o Spotify) + músicas
+  curtidas/rejeitadas. Candidatas por gênero e, com Last.fm, por artistas parecidos; ranqueadas por similaridade de embedding,
   com ~25% de descoberta e no máximo uma faixa por artista no dia. Sem conexão e sem notas, usa gêneros padrão (`sources.yaml`).
-- **Conexão** (Perfil → Conectar o Spotify): OAuth no servidor do app. O token fica numa tabela que o navegador não lê; escopos
-  mínimos `user-top-read` e `playlist-modify-private`. Cada 👍 numa música entra na playlist privada **digAll** da sua conta (e sai ao desfazer).
-- **Tocar**: embed do Spotify, carregado só ao tocar na capa. Logado no Spotify **Premium** neste navegador, toca a música inteira;
-  sem Premium (ou sem login), um trecho de 30 s. Não exige Premium de quem usa o digAll.
-- A API do Spotify perdeu as recomendações e outros endpoints em 2024–2026; o digAll usa só os que sobraram
-  (busca com no máx. 10 resultados, `/me/top`, playlists).
+- **Conexão opcional** (Perfil → Conectar o Spotify): escopos mínimos; cada 👍 numa música entra na playlist privada **digAll**.
+- **Tocar**: embed do Spotify, carregado só ao tocar na capa (música inteira com Premium logado; senão, 30 s).
 
 ## Personalizar fontes
 
