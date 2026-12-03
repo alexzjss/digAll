@@ -33,6 +33,14 @@ jobs:
           key: hf-${{ hashFiles('pipeline/digall/embed.py') }}
       - run: pip install -r requirements.txt
       - run: pytest -q
+      - name: Verificar segredo DATABASE_URL
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::O segredo DATABASE_URL não está definido. Crie em Settings > Secrets and variables > Actions > New repository secret (connection string do Supabase, Session pooler)."
+            exit 1
+          fi
       - name: Coletar, aprender e montar digests
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
