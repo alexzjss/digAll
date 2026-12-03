@@ -24,12 +24,11 @@ Todo dia chega um **digest** com 1 item de cada categoria e de 0 a 3 músicas. D
 
 ## Telas
 
-> Os prints do app em uso, com dados simulados, ainda não foram adicionados. Previstos:
->
-> 1. Início: digest do dia com as quatro categorias.
-> 2. Feed de Notícias com o card em tela cheia.
-> 3. Curtidos.
-> 4. Perfil: categorias e notificação.
+Capturas de tela em celular (390 × 844), com **dados simulados**: usuária fictícia, itens e fontes inventados, sem nenhuma conta real.
+
+| Início (digest do dia) | Notícias (feed) | Curtidos | Perfil |
+|---|---|---|---|
+| ![Início](docs/screenshots/01-inicio.png) | ![Notícias](docs/screenshots/02-noticias.png) | ![Curtidos](docs/screenshots/03-curtidos.png) | ![Perfil](docs/screenshots/04-perfil.png) |
 
 ## Como funciona
 
