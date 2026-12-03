@@ -1,0 +1,137 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Item, Rating } from "@/lib/supabase";
+import { logEvent } from "@/lib/signals";
+import Card from "./Card";
+
+type Props = {
+  userId: string;
+  items: Item[];
+  ratings: Record<number, Rating>;
+  visible: boolean; // aba ativa e sem aba de leitura aberta (teclado e contagem de tempo)
+  keyboard: boolean;
+  badge?: (index: number) => string | undefined;
+  footer?: React.ReactNode; // último "card" (fim do digest, carregando, acabou…)
+  onRate: (item: Item, value: Rating) => void;
+  onRead: (item: Item) => void;
+  onOpen: (item: Item) => void;
+  onNearEnd?: () => void;
+};
+
+/**
+ * Feed vertical em tela cheia, um card por vez (rolagem com encaixe).
+ * Registra quanto tempo cada card ficou na tela (`view`), sinal fraco para o modelo.
+ * Teclado: ↑/↓ ou K/J navegam, → ou L = gostei, ← ou H = não curti, Enter = ler, O = abrir.
+ */
+export default function Reel({ userId, items, ratings, visible, keyboard, badge, footer, onRate, onRead, onOpen, onNearEnd }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const seen = useRef<{ id: number; t: number } | null>(null);
+
+  // --- qual card está na tela ---
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.index));
+      },
+      { root, threshold: 0.6 },
+    );
+    root.querySelectorAll<HTMLElement>("[data-index]").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [items.length, footer]);
+
+  // --- tempo de tela do card ativo (fecha a conta ao trocar de card, de aba ou sair do app) ---
+  const flush = useCallback(() => {
+    const s = seen.current;
+    seen.current = null;
+    if (!s) return;
+    const secs = (Date.now() - s.t) / 1000;
+    if (secs >= 0.3) logEvent(userId, s.id, "view", Math.min(Math.round(secs * 10) / 10, 600));
+  }, [userId]);
+
+  const activeId = items[active]?.item_id;
+  useEffect(() => {
+    flush();
+    if (visible && activeId !== undefined) seen.current = { id: activeId, t: Date.now() };
+  }, [activeId, visible, flush]);
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+      else if (visible && activeId !== undefined) seen.current = { id: activeId, t: Date.now() };
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [flush, visible, activeId]);
+
+  useEffect(() => () => flush(), [flush]);
+
+  // --- carrega mais quando faltam poucos cards ---
+  useEffect(() => {
+    if (onNearEnd && active >= items.length - 3) onNearEnd();
+  }, [active, items.length, onNearEnd]);
+
+  const go = useCallback((i: number) => {
+    const el = ref.current?.querySelector<HTMLElement>(`[data-index="${i}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const rate = useCallback(
+    (item: Item, value: Rating, index: number) => {
+      onRate(item, value);
+      if (value !== null) setTimeout(() => go(index + 1), 380); // avaliou → próximo
+    },
+    [onRate, go],
+  );
+
+  useEffect(() => {
+    if (!keyboard) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey || e.altKey) return;
+      const item = items[active];
+      const k = e.key.toLowerCase();
+      if (k === "arrowdown" || k === "j") go(active + 1);
+      else if (k === "arrowup" || k === "k") go(Math.max(0, active - 1));
+      else if (!item) return;
+      else if (k === "arrowright" || k === "l") rate(item, 1, active);
+      else if (k === "arrowleft" || k === "h") rate(item, -1, active);
+      else if (k === "enter") onRead(item);
+      else if (k === "o") onOpen(item);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [keyboard, items, active, go, rate, onRead, onOpen]);
+
+  return (
+    <div className="reel" ref={ref}>
+      {items.map((it, i) => (
+        <section className="slide" data-index={i} key={it.item_id}>
+          {Math.abs(i - active) <= 2 ? (
+            <Card
+              item={it}
+              rating={ratings[it.item_id] ?? it.rating ?? null}
+              active={i === active && visible}
+              badge={badge?.(i)}
+              onRate={(v) => rate(it, v, i)}
+              onRead={() => onRead(it)}
+              onOpen={() => onOpen(it)}
+            />
+          ) : (
+            <div className="card card-placeholder" aria-hidden="true" />
+          )}
+        </section>
+      ))}
+      {footer && (
+        // a chave muda a cada carga: o card de fim/carregando é recriado no final e o encaixe da
+        // rolagem cai no primeiro item novo, em vez de "seguir" o card de carregamento
+        <section className="slide" data-index={items.length} key={`footer-${items.length}`}>
+          {footer}
+        </section>
+      )}
+    </div>
+  );
+}
