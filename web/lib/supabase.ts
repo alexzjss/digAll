@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 // Chave anon é pública por design: a segurança vem das políticas RLS no banco.
 export const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || "http://localhost:54321",
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "public-anon-key",
+  process.env.NEXT_PUBLIC_SUPABASE_ANON || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "public-anon-key",
 );
 
 export type FeedItem = {

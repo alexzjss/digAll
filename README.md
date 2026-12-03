@@ -39,7 +39,7 @@ Sinais usados: 👍/👎 (explícito), clique e tempo fora da aba depois do cliq
 2. **GitHub** → Settings → Secrets and variables → Actions → crie `DATABASE_URL`.
    Actions → *digest-diario* → **Run workflow** para a primeira execução.
 3. **Vercel** → importe o repo com *Root Directory* = `web` e defina
-   `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Supabase → Project Settings → API).
+   `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON` (Supabase → Project Settings → API).
 4. Entre no app, preencha **/perfil** e rode o workflow de novo (ou espere o dia seguinte).
 
 > O Supabase free pausa projetos depois de 7 dias sem uso. O job diário mantém o seu ativo.
