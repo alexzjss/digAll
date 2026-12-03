@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { CATEGORIES, requireUser, supabase, type Kind } from "@/lib/supabase";
 import { disablePush, enablePush, pushStatus, type PushStatus } from "@/lib/push";
 import { KIND } from "@/components/icons";
@@ -80,11 +79,10 @@ export default function Perfil() {
   return (
     <main className="page">
       <header className="page-top">
-        <Link href="/" className="back">← Feed</Link>
         <h1>Seu perfil</h1>
-        <button className="link-btn" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/login"))}>Sair</button>
+        <button className="btn small" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/login"))}>Sair</button>
       </header>
-      <p className="lede">Isso vira um vetor de essência que guia as recomendações desde o primeiro dia. O seu feedback refina tudo depois.</p>
+      <p className="lede">O que você escreve aqui guia as recomendações desde o primeiro dia. Depois, cada gostei e passo refina o resto.</p>
 
       <form onSubmit={save}>
         <fieldset className="group">
@@ -96,7 +94,7 @@ export default function Perfil() {
               const { Icon, tab } = KIND[c];
               return (
                 <button type="button" key={c} className={`toggle cat-${c} ${on ? "on" : ""}`} aria-pressed={on} onClick={() => toggleCategory(c)}>
-                  <Icon size={20} /><span>{tab}</span><i aria-hidden="true" />
+                  <span>{tab}</span><Icon size={22} />
                 </button>
               );
             })}

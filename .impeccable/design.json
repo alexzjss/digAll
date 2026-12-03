@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T17:10:00Z",
+  "title": "Design System: digAll",
+  "extensions": {
+    "colorMeta": {
+      "ink": { "role": "neutral", "displayName": "Stall Ink" },
+      "paper-white": { "role": "neutral", "displayName": "Paper White" },
+      "placard-news": { "role": "category", "displayName": "Placard Yellow (Notícias)" },
+      "placard-paper": { "role": "category", "displayName": "Placard Lime (Papers)" },
+      "placard-video": { "role": "category", "displayName": "Placard Pink (Vídeos)" },
+      "placard-book": { "role": "category", "displayName": "Placard Pool Blue (Livros)" }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Placard headline", "purpose": "Archivo at wdth 62 / 900. Item titles, page titles, stamps." },
+      "passage": { "displayName": "Passage", "purpose": "Archivo at wdth 75 / 700. Book passages." }
+    },
+    "shadows": [
+      { "name": "tag", "value": "0 6px 18px rgba(0,0,0,0.35)", "purpose": "Placard tag over a photo." },
+      { "name": "float", "value": "0 10px 30px rgba(0,0,0,0.45)", "purpose": "Toast." }
+    ],
+    "motion": [
+      { "name": "ease-out-expo", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Every state transition." },
+      { "name": "swipe-spring", "value": "spring(stiffness 420, damping 34)", "purpose": "Card returning after a drag." }
+    ],
+    "breakpoints": [ { "name": "small", "value": "380px" }, { "name": "desktop", "value": "900px" } ]
+  },
+  "components": [
+    { "name": "Primary Button", "kind": "button", "refersTo": "button-primary", "description": "Main action on dark ground.",
+      "html": "<button class=\"ds-btn\">Salvar perfil</button>",
+      "css": ".ds-btn{height:48px;padding:0 22px;border:0;border-radius:999px;background:#f2efe6;color:#0b0b0a;font:700 16px Archivo,system-ui,sans-serif;cursor:pointer;transition:transform .18s cubic-bezier(.16,1,.3,1)}.ds-btn:hover{background:#fff}.ds-btn:active{transform:scale(.97)}.ds-btn:focus-visible{outline:2px solid #f2efe6;outline-offset:3px}" },
+    { "name": "Placard", "kind": "card", "refersTo": "category-link", "description": "An item as a fluorescent placard.",
+      "html": "<article class=\"ds-placard\"><h2>Brasil bate recorde de geração solar</h2><p>BBC Brasil · ontem</p></article>",
+      "css": ".ds-placard{width:260px;height:340px;border-radius:16px;background:#f5d63d;color:#0b0b0a;padding:20px;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;font-family:Archivo,system-ui,sans-serif}.ds-placard h2{margin:0;font-weight:900;font-stretch:62%;font-size:44px;line-height:.92;letter-spacing:-.02em}.ds-placard p{margin:0;font-weight:700;font-size:14px}" },
+    { "name": "Rail Button", "kind": "button", "refersTo": "rail-button", "description": "Side action with label.",
+      "html": "<button class=\"ds-rail\"><span><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z\"/></svg></span>Gostei</button>",
+      "css": ".ds-rail{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;color:#f2efe6;font:700 12px Archivo,system-ui,sans-serif;cursor:pointer}.ds-rail span{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:#161613;transition:transform .18s cubic-bezier(.16,1,.3,1)}.ds-rail:hover span{transform:translateY(-2px)}.ds-rail:active span{transform:scale(.92)}" },
+    { "name": "Category Filter", "kind": "chip", "refersTo": "button-secondary", "description": "Filter pill, pressed takes the category colour.",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"true\">Papers <small>3</small></button>",
+      "css": ".ds-chip{height:38px;padding:0 14px;border:0;border-radius:999px;background:#161613;color:#f2efe6;font:700 14px Archivo,system-ui,sans-serif;cursor:pointer}.ds-chip[aria-pressed=true]{background:#b8f03c;color:#0b0b0a}.ds-chip small{opacity:.65}" },
+    { "name": "Text Input", "kind": "input", "refersTo": "input", "description": "Profile fields.",
+      "html": "<input class=\"ds-input\" placeholder=\"recommender systems, neurociência\">",
+      "css": ".ds-input{width:280px;padding:14px 16px;border-radius:12px;border:1px solid #22211d;background:#161613;color:#f2efe6;font:500 16px Archivo,system-ui,sans-serif}.ds-input:focus{outline:none;border-color:#bdb8aa}" }
+  ],
+  "narrative": {
+    "northStar": "Cartaz de feira",
+    "overview": "Each item is a fluorescent placard taped to a black stall; colour belongs to content, chrome stays ink.",
+    "keyCharacteristics": ["Four placard colours, one per category", "Archivo condensed 900 headlines", "Marker ring as the like signature"],
+    "rules": [{ "name": "Colour is content", "body": "Placard colours fill whole screens or mark their own category; never decorate chrome.", "section": "colors" }],
+    "dos": ["Let the placard colour own the screen"],
+    "donts": ["No label above a headline", "No glass or gradient text"]
+  }
+}

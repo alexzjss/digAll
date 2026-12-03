@@ -6,7 +6,7 @@ import { CATEGORIES, requireUser, supabase, type Item, type Kind, type Rating } 
 import { logEvent, openOriginal, saveRating, session } from "@/lib/signals";
 import Reel from "@/components/Reel";
 import Sheet from "@/components/Sheet";
-import { HeartIcon, KIND, SunIcon, UserIcon } from "@/components/icons";
+import { KIND, UndoIcon } from "@/components/icons";
 
 type Tab = "today" | Kind;
 type FeedState = { items: Item[]; loading: boolean; done: boolean; error: boolean };
@@ -24,6 +24,7 @@ export default function Home() {
   const [ratings, setRatings] = useState<Record<number, Rating>>({});
   const [sheet, setSheet] = useState<Item | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string; undo: () => void } | null>(null);
+  const [digestAt, setDigestAt] = useState(0);
   const feedsRef = useRef(feeds);
   feedsRef.current = feeds;
   const digestRef = useRef<Item[]>([]);
@@ -100,7 +101,7 @@ export default function Home() {
       if (value !== null) {
         setToast({
           id: Date.now(),
-          text: value === 1 ? "Curtido" : "Não curti",
+          text: value === 1 ? "Curtido. Vai para os seus curtidos." : "Passou. Vai aparecer menos disso.",
           undo: () => {
             apply(prev, value);
             setToast(null);
@@ -133,22 +134,25 @@ export default function Home() {
   return (
     <main className="app" data-tab={tab}>
       <header className="topbar">
-        <Link href="/" className="logo" aria-label="digAll"><i /><i /><i /><i /></Link>
+        {tab === "today" && digestItems.length > 0 && (
+          <ol className="story" aria-label={`Digest de hoje: item ${Math.min(digestAt + 1, digestItems.length)} de ${digestItems.length}`}>
+            {digestItems.map((it, i) => {
+              const r = ratings[it.item_id] ?? it.rating ?? null;
+              return <li key={it.item_id} className={`seg cat-${it.kind}`} data-state={i < digestAt || r !== null ? "done" : i === digestAt ? "now" : "next"} />;
+            })}
+          </ol>
+        )}
         <nav className="tabs" role="tablist" aria-label="Categorias">
           {tabs.map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={`tab tab-${t}`} onClick={() => selectTab(t)}>
-              {t === "today" ? <><SunIcon size={15} />Hoje</> : KIND[t].tab}
+            <button key={t} role="tab" aria-selected={tab === t} className={`tab ${t === "today" ? "" : `cat-${t}`}`} onClick={() => selectTab(t)}>
+              {t === "today" ? "Hoje" : KIND[t].tab}
             </button>
           ))}
         </nav>
-        <div className="top-actions">
-          <Link href="/curtidos" className="icon-link" aria-label="Curtidos" title="Curtidos"><HeartIcon size={20} /></Link>
-          <Link href="/perfil" className="icon-link" aria-label="Perfil" title="Perfil"><UserIcon size={20} /></Link>
-        </div>
       </header>
 
       {!userId || digest === null ? (
-        <div className="reel"><section className="slide"><div className="card card-loading" aria-busy="true"><span className="spinner" /></div></section></div>
+        <div className="reel"><section className="slide"><Loading /></section></div>
       ) : (
         tabs.filter((t) => visited.has(t)).map((t) => (
           <div key={t} className="pane" hidden={tab !== t}>
@@ -159,7 +163,7 @@ export default function Home() {
                 ratings={ratings}
                 visible={tab === t && !sheet}
                 keyboard={tab === t && !sheet}
-                badge={(i) => `Hoje · ${i + 1}/${digestItems.length}`}
+                onActive={setDigestAt}
                 footer={<DigestEnd items={digestItems} ratings={ratings} needsProfile={needsProfile} categories={categories} onPick={selectTab} />}
                 onRate={rate}
                 onRead={read}
@@ -187,13 +191,21 @@ export default function Home() {
 
       <AnimatePresence>
         {toast && (
-          <motion.div key={toast.id} className="toast" role="status" initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }}>
+          <motion.div key={toast.id} className="toast" role="status" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}>
             <span>{toast.text}</span>
-            <button onClick={toast.undo}>Desfazer</button>
+            <button onClick={toast.undo}><UndoIcon size={18} />Desfazer</button>
           </motion.div>
         )}
       </AnimatePresence>
     </main>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="card card-loading" aria-busy="true" aria-label="Carregando">
+      <span className="loader" aria-hidden="true"><i /><i /><i /></span>
+    </div>
   );
 }
 
@@ -204,7 +216,7 @@ function CategoryLinks({ categories, onPick }: { categories: Kind[]; onPick: (t:
         const { Icon, tab } = KIND[c];
         return (
           <button key={c} className={`cat-link cat-${c}`} onClick={() => onPick(c)}>
-            <Icon size={22} /><span>{tab}</span>
+            <span>{tab}</span><Icon size={22} />
           </button>
         );
       })}
@@ -223,23 +235,27 @@ function DigestEnd({ items, ratings, needsProfile, categories, onPick }: {
       <div className="end-inner">
         {items.length === 0 ? (
           <>
-            <p className="eyebrow">Digest de hoje</p>
-            <h2>O primeiro digest chega na próxima execução diária</h2>
-            <p className="muted">Ela roda todo dia por volta das 6h. Enquanto isso, explore as categorias.</p>
+            <h2>O primeiro digest chega amanhã cedo</h2>
+            <p className="muted">A coleta roda todo dia por volta das 6h. Enquanto isso, as categorias já têm o que ver.</p>
           </>
         ) : (
           <>
-            <p className="eyebrow">Digest concluído</p>
-            <h2>{rated === items.length ? "Tudo avaliado. Bom trabalho!" : `${items.length} itens de hoje`}</h2>
+            <h2>{rated === items.length ? "Digest de hoje: feito" : `Faltam ${items.length - rated} para fechar o dia`}</h2>
+            <ul className="recap">
+              {items.map((it) => (
+                <li key={it.item_id} className={`cat-${it.kind}`} data-rating={r(it) ?? 0}>
+                  <span className="recap-title">{it.kind === "book" ? it.author || it.title : it.title}</span>
+                  <span className="recap-mark">{r(it) === 1 ? "gostei" : r(it) === -1 ? "passo" : "sem nota"}</span>
+                </li>
+              ))}
+            </ul>
             <p className="muted">
-              {rated} de {items.length} avaliados · {liked} curtido{liked === 1 ? "" : "s"}. Cada avaliação treina o seu modelo.
+              {liked} curtido{liked === 1 ? "" : "s"} de {items.length}. Cada nota ajusta o que chega amanhã.
             </p>
           </>
         )}
-        {needsProfile && (
-          <Link href="/perfil" className="btn primary">Preencher seu perfil</Link>
-        )}
-        <p className="eyebrow" style={{ marginTop: 28 }}>Continuar explorando</p>
+        {needsProfile && <Link href="/perfil" className="btn primary">Contar do que você gosta</Link>}
+        <h3>Continuar por categoria</h3>
         <CategoryLinks categories={categories} onPick={onPick} />
       </div>
     </div>
@@ -253,21 +269,18 @@ function FeedEnd({ state, kind, onRetry, onPick, categories }: {
     return (
       <div className="card card-end"><div className="end-inner">
         <h2>Não deu para carregar</h2>
-        <p className="muted">Verifique a conexão e tente de novo.</p>
+        <p className="muted">A conexão caiu no meio do caminho. Tente de novo.</p>
         <button className="btn primary" onClick={onRetry}>Tentar de novo</button>
       </div></div>
     );
   }
-  if (!state.done) {
-    return <div className="card card-loading" aria-busy="true" aria-label="Carregando"><span className="spinner" /></div>;
-  }
+  if (!state.done) return <Loading />;
   return (
-    <div className="card card-end"><div className="end-inner">
-      <p className="eyebrow">{KIND[kind].tab}</p>
-      <h2>{state.items.length ? "Você viu tudo por aqui" : "Ainda não há itens nesta categoria"}</h2>
-      <p className="muted">Novos itens chegam todo dia de manhã. Que tal outra categoria?</p>
+    <div className={`card card-end cat-${kind}`}><div className="end-inner">
+      <h2>{state.items.length ? `Acabaram ${KIND[kind].tab.toLowerCase()} por hoje` : `Ainda não há ${KIND[kind].tab.toLowerCase()}`}</h2>
+      <p className="muted">Itens novos chegam todo dia de manhã.</p>
       <CategoryLinks categories={categories.filter((c) => c !== kind)} onPick={onPick} />
-      <button className="btn ghost" onClick={() => onPick("today")}>Voltar ao digest</button>
+      <button className="btn" onClick={() => onPick("today")}>Voltar ao digest</button>
     </div></div>
   );
 }

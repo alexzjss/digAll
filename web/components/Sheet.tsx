@@ -34,15 +34,17 @@ export default function Sheet({ item, onClose, onOpen }: { item: Item | null; on
             dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, info) => (info.offset.y > 120 || info.velocity.y > 600) && onClose()}
           >
-            <div className="grabber" aria-hidden="true" />
-            <p className="meta">
-              <span className="chip">{KIND[item.kind].label}</span>
-              <span>{sourceLabel(item)}</span>
-              {item.published_at && item.kind !== "book" && <><span className="sep">·</span><time>{shortDate(item.published_at)}</time></>}
-            </p>
+            <div className="sheet-band">
+              <div className="grabber" aria-hidden="true" />
+              <p className="meta">
+                <strong>{KIND[item.kind].label}</strong>
+                <span>{sourceLabel(item)}</span>
+                {item.published_at && item.kind !== "book" && <><span aria-hidden="true">·</span><time>{shortDate(item.published_at)}</time></>}
+              </p>
+            </div>
             {item.kind === "book" ? (
               <>
-                <blockquote className="sheet-quote">{item.summary}</blockquote>
+                <blockquote className="sheet-quote">“{item.summary}”</blockquote>
                 <p className="sheet-author"><strong>{item.author}</strong>{item.source !== "zenquotes" && <> · <em>{item.title}</em></>}</p>
               </>
             ) : (

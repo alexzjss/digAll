@@ -1,29 +1,42 @@
 "use client";
-import { useState } from "react";
-import { motion, useMotionValue, useTransform, animate, type PanInfo } from "framer-motion";
+import { useRef, useState } from "react";
+import { AnimatePresence, motion, useMotionValue, useTransform, animate, type MotionValue, type PanInfo } from "framer-motion";
 import type { Item, Rating } from "@/lib/supabase";
 import { isOld, shortDate, sourceLabel, youtubeId } from "@/lib/signals";
 import { ExternalIcon, HeartIcon, KIND, PlayIcon, ReadIcon, XIcon } from "./icons";
 
 const SWIPE_PX = 110;
 const SWIPE_VELOCITY = 650;
+const DOUBLE_TAP_MS = 280;
 
 type Props = {
   item: Item;
   rating: Rating;
   active: boolean;
-  badge?: string; // ex.: "Hoje · 1/4"
   onRate: (value: Rating) => void;
   onRead: () => void;
   onOpen: () => void;
 };
 
-/** Um card em tela cheia. Arrastar para a direita = gostei, para a esquerda = não curti (os botões fazem o mesmo). */
-export default function Card({ item, rating, active, badge, onRate, onRead, onOpen }: Props) {
+/**
+ * Um item em tela cheia, como um cartaz de feira: a manchete em tinta preta sobre a cor da categoria
+ * (ou sobre a foto, numa faixa de cartaz). Arrastar para a direita = gostei, para a esquerda = passo,
+ * toque duplo = gostei. Os botões da lateral fazem o mesmo.
+ */
+export default function Card({ item, rating, active, onRate, onRead, onOpen }: Props) {
   const x = useMotionValue(0);
-  const rotate = useTransform(x, [-300, 0, 300], [-7, 0, 7]);
-  const likeOpacity = useTransform(x, [20, SWIPE_PX], [0, 1]);
-  const nopeOpacity = useTransform(x, [-SWIPE_PX, -20], [1, 0]);
+  const rotate = useTransform(x, [-300, 0, 300], [-6, 0, 6]);
+  const like = useTransform(x, [24, SWIPE_PX], [0, 1], { clamp: true });
+  const nope = useTransform(x, [-SWIPE_PX, -24], [1, 0], { clamp: true });
+  const [imgFailed, setImgFailed] = useState(false);
+  const [bursts, setBursts] = useState<{ id: number; x: number; y: number }[]>([]);
+  const lastTap = useRef(0);
+  const dragged = useRef(false);
+  const readTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const root = useRef<HTMLElement>(null);
+
+  const photo = (item.kind === "news" || item.kind === "paper") && !!item.image_url && !imgFailed;
+  const surface = photo ? "photo" : "placard";
 
   function onDragEnd(_: unknown, info: PanInfo) {
     const dx = info.offset.x;
@@ -33,11 +46,43 @@ export default function Card({ item, rating, active, badge, onRate, onRead, onOp
     animate(x, 0, { type: "spring", stiffness: 420, damping: 34 });
   }
 
-  const { label, Icon } = KIND[item.kind];
-  const date = shortDate(item.published_at);
+  // toque duplo curte (com o círculo de marcador no ponto tocado); toque simples no texto abre a leitura
+  function onTap(e: MouseEvent | TouchEvent | PointerEvent, info: { point: { x: number; y: number } }) {
+    const target = e.target as HTMLElement;
+    if (dragged.current || target.closest("button, a, iframe")) return;
+    const now = Date.now();
+    if (now - lastTap.current < DOUBLE_TAP_MS) {
+      lastTap.current = 0;
+      if (readTimer.current) clearTimeout(readTimer.current);
+      const box = root.current?.getBoundingClientRect();
+      const id = now;
+      setBursts((b) => [...b, { id, x: info.point.x - (box?.left ?? 0) - window.scrollX, y: info.point.y - (box?.top ?? 0) - window.scrollY }]);
+      setTimeout(() => setBursts((b) => b.filter((p) => p.id !== id)), 900);
+      if (rating !== 1) onRate(1);
+      return;
+    }
+    lastTap.current = now;
+    if (target.closest("[data-read]")) readTimer.current = setTimeout(onRead, DOUBLE_TAP_MS);
+  }
+
+  const date = item.kind !== "book" ? shortDate(item.published_at) : "";
+  const meta = (
+    <p className="meta">
+      <span className="meta-source">{item.kind === "video" && item.author ? item.author : sourceLabel(item)}</span>
+      {date && <><span aria-hidden="true">·</span><time className={isOld(item) ? "old" : ""}>{date}</time></>}
+      {item.explore && <span className="sticker" title="Fora do seu padrão: ajuda o modelo a descobrir novos gostos">descoberta</span>}
+    </p>
+  );
 
   return (
-    <article className={`card card-${item.kind}`} data-rating={rating ?? 0} aria-roledescription="card" aria-label={`${label}: ${item.title}`}>
+    <article
+      ref={root}
+      className={`card card-${item.kind}`}
+      data-surface={surface}
+      data-rating={rating ?? 0}
+      aria-roledescription="item"
+      aria-label={`${KIND[item.kind].label}: ${item.title}`}
+    >
       <motion.div
         className="card-drag"
         style={{ x, rotate }}
@@ -45,83 +90,105 @@ export default function Card({ item, rating, active, badge, onRate, onRead, onOp
         dragDirectionLock
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.85}
+        onPointerDown={() => (dragged.current = false)}
+        onDragStart={() => (dragged.current = true)}
         onDragEnd={onDragEnd}
+        onTap={onTap}
       >
-        <Body item={item} active={active} onRead={onRead} />
+        {item.kind === "video" ? (
+          <VideoBody item={item} active={active} meta={meta} />
+        ) : item.kind === "book" ? (
+          <BookBody item={item} />
+        ) : photo ? (
+          <div className="photo-body">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="photo" src={item.image_url!} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setImgFailed(true)} draggable={false} />
+            <div className="caption" data-read>
+              <h2 className="tag-title">{item.title}</h2>
+              {item.summary && <p className="summary">{item.summary}</p>}
+              {meta}
+            </div>
+          </div>
+        ) : (
+          <div className="placard-body" data-read>
+            <h2 className={`title ${titleSize(item.title)}`}>{item.title}</h2>
+            {item.summary && <p className="summary">{item.summary}</p>}
+            {item.author && item.kind === "paper" && <p className="byline">{item.author}</p>}
+            {meta}
+          </div>
+        )}
 
-        <div className="card-info">
-          <p className="meta">
-            <span className="chip"><Icon size={14} />{label}</span>
-            <span>{sourceLabel(item)}</span>
-            {date && item.kind !== "book" && <><span className="sep" aria-hidden="true">·</span><time className={isOld(item) ? "old" : ""}>{date}</time></>}
-            {badge && <span className="chip chip-ghost">{badge}</span>}
-            {item.explore && <span className="chip chip-explore" title="Fora do seu padrão: ajuda o modelo a descobrir novos gostos">Descoberta</span>}
-          </p>
-          {item.kind !== "book" && (
-            <h2 className="title" onClick={onRead}>{item.title}</h2>
-          )}
-          {item.kind !== "book" && item.summary && item.kind !== "video" && (
-            <p className="summary" onClick={onRead}>{item.summary}</p>
-          )}
-          {item.kind === "video" && item.author && <p className="byline">{item.author}</p>}
-        </div>
-
-        <motion.div className="stamp stamp-like" style={{ opacity: likeOpacity }} aria-hidden="true"><HeartIcon size={40} filled /></motion.div>
-        <motion.div className="stamp stamp-nope" style={{ opacity: nopeOpacity }} aria-hidden="true"><XIcon size={40} /></motion.div>
+        <Stamp kind="like" progress={like} />
+        <Stamp kind="nope" progress={nope} />
       </motion.div>
+
+      <AnimatePresence>
+        {bursts.map((b) => <Burst key={b.id} x={b.x} y={b.y} />)}
+      </AnimatePresence>
 
       <div className="rail" role="group" aria-label="Ações">
         <button className={`rail-btn like ${rating === 1 ? "on" : ""}`} onClick={() => onRate(rating === 1 ? null : 1)} aria-pressed={rating === 1} title="Gostei (→)">
-          <HeartIcon filled={rating === 1} /><span>Gostei</span>
+          <span className="rail-dot"><HeartIcon filled={rating === 1} /></span><span>Gostei</span>
         </button>
-        <button className={`rail-btn nope ${rating === -1 ? "on" : ""}`} onClick={() => onRate(rating === -1 ? null : -1)} aria-pressed={rating === -1} title="Não curti (←)">
-          <XIcon /><span>Não curti</span>
+        <button className={`rail-btn nope ${rating === -1 ? "on" : ""}`} onClick={() => onRate(rating === -1 ? null : -1)} aria-pressed={rating === -1} title="Passo (←)">
+          <span className="rail-dot"><XIcon /></span><span>Passo</span>
         </button>
-        <button className="rail-btn" onClick={onRead} title="Ler mais (Enter)">
-          <ReadIcon /><span>Ler</span>
+        <button className="rail-btn" onClick={onRead} title="Ler (Enter)">
+          <span className="rail-dot"><ReadIcon /></span><span>Ler</span>
         </button>
-        <button className="rail-btn" onClick={onOpen} title="Abrir original (O)">
-          <ExternalIcon /><span>Abrir</span>
+        <button className="rail-btn" onClick={onOpen} title="Abrir o original (O)">
+          <span className="rail-dot"><ExternalIcon /></span><span>Abrir</span>
         </button>
       </div>
     </article>
   );
 }
 
-function Body({ item, active, onRead }: { item: Item; active: boolean; onRead: () => void }) {
-  if (item.kind === "video") return <VideoBody item={item} active={active} />;
-  if (item.kind === "book") return <BookBody item={item} onRead={onRead} />;
-  return <Backdrop item={item} />;
+/** Manchetes longas, ou com palavras longas (comuns em papers), descem um degrau para caber sem cortar. */
+function titleSize(t: string) {
+  const longest = Math.max(...t.split(/\s+/).map((w) => w.length));
+  if (t.length > 90 || longest > 14) return "title-long";
+  if (t.length > 55 || longest > 11) return "title-mid";
+  return "";
 }
 
-/** Notícias e papers: imagem sangrando com gradiente; sem imagem, um fundo tipográfico da categoria. */
-function Backdrop({ item }: { item: Item }) {
-  const [failed, setFailed] = useState(false);
-  const { Icon } = KIND[item.kind];
+/** O carimbo do swipe: um círculo de caneta em volta de GOSTEI, ou um risco atravessando PASSO. */
+function Stamp({ kind, progress }: { kind: "like" | "nope"; progress: MotionValue<number> }) {
+  const scale = useTransform(progress, [0, 1], [0.86, 1]);
   return (
-    <div className="backdrop" aria-hidden="true">
-      {item.image_url && !failed ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={item.image_url} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setFailed(true)} draggable={false} />
-      ) : (
-        <div className="backdrop-fallback"><Icon size={160} /></div>
-      )}
-    </div>
+    <motion.div className={`stamp stamp-${kind}`} style={{ opacity: useTransform(progress, [0, 0.15], [0, 1]), scale }} aria-hidden="true">
+      <span>{kind === "like" ? "Gostei" : "Passo"}</span>
+      <svg viewBox="0 0 170 90" preserveAspectRatio="none">
+        {kind === "like" ? (
+          <motion.path d="M20 52C12 24 60 8 100 10C146 12 166 34 158 56C150 80 96 86 58 80C30 76 14 66 18 54" style={{ pathLength: progress }} />
+        ) : (
+          <motion.path d="M10 50C50 44 110 40 160 34" style={{ pathLength: progress }} />
+        )}
+      </svg>
+    </motion.div>
   );
 }
 
-/** Vídeo: thumbnail grande; tocar abre o player embutido (youtube-nocookie). Sai da tela = para. */
-function VideoBody({ item, active }: { item: Item; active: boolean }) {
+/** Toque duplo: o círculo de marcador se desenha em volta do ponto tocado e some. */
+function Burst({ x, y }: { x: number; y: number }) {
+  return (
+    <motion.div className="burst" style={{ left: x, top: y }} initial={{ opacity: 1, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.15 }} transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }} aria-hidden="true">
+      <svg viewBox="0 0 120 120">
+        <motion.path d="M24 70C14 38 44 14 70 16C100 18 112 44 104 70C96 96 64 106 42 96C30 90 22 82 26 72" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }} />
+      </svg>
+      <HeartIcon size={34} filled />
+    </motion.div>
+  );
+}
+
+/** Vídeo: o quadro 16:9 dentro do cartaz rosa; tocar abre o player embutido (youtube-nocookie). Sai da tela = para. */
+function VideoBody({ item, active, meta }: { item: Item; active: boolean; meta: React.ReactNode }) {
   const [playing, setPlaying] = useState(false);
   const id = youtubeId(item.url);
   const thumb = item.image_url || (id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null);
   const show = playing && active && id;
   return (
-    <div className="video">
-      {thumb && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="video-blur" src={thumb} alt="" aria-hidden="true" draggable={false} />
-      )}
+    <div className="video-body">
       <div className="video-frame">
         {show ? (
           <iframe
@@ -140,31 +207,35 @@ function VideoBody({ item, active }: { item: Item; active: boolean }) {
           </button>
         )}
       </div>
+      <div className="video-text" data-read>
+        <h2 className="title">{item.title}</h2>
+        {meta}
+      </div>
     </div>
   );
 }
 
-/** Livro: a frase é a estrela. O tamanho da fonte acompanha o comprimento do trecho. */
-function BookBody({ item, onRead }: { item: Item; onRead: () => void }) {
+/** Livro: o trecho é o cartaz. O corpo do texto acompanha o comprimento do trecho. */
+function BookBody({ item }: { item: Item }) {
   const text = item.summary ?? item.title;
   const size = text.length < 120 ? "xl" : text.length < 260 ? "lg" : text.length < 420 ? "md" : "sm";
   const [coverOk, setCoverOk] = useState(true);
   const isQuote = item.source === "zenquotes";
   return (
-    <div className="book">
-      <blockquote className={`quote quote-${size}`} onClick={onRead}>
-        <p>{text}</p>
+    <div className="book-body" data-read>
+      <blockquote className={`quote quote-${size}`}>
+        <p>“{text}”</p>
       </blockquote>
       <footer className="book-meta">
         {item.image_url && coverOk && (
           // eslint-disable-next-line @next/next/no-img-element
           <img className="cover" src={item.image_url} alt="" onError={() => setCoverOk(false)} draggable={false} />
         )}
-        <div>
+        <p>
           <strong>{item.author}</strong>
-          {!isQuote && <span>{item.title}</span>}
-          {isQuote && <span>Citação · via ZenQuotes</span>}
-        </div>
+          {isQuote ? <span>citação · ZenQuotes</span> : <em>{item.title}</em>}
+          {item.explore && <span className="sticker">descoberta</span>}
+        </p>
       </footer>
     </div>
   );

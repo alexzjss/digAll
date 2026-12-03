@@ -1,6 +1,7 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import ServiceWorker from "@/components/ServiceWorker";
+import BottomNav from "@/components/BottomNav";
 
 export const metadata: Metadata = {
   title: "digAll",
@@ -13,15 +14,19 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0a0a0d",
+  themeColor: "#0b0b0a",
   colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="pt-BR">
+      <head>
+        <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossOrigin="" />
+      </head>
       <body>
         {children}
+        <BottomNav />
         <ServiceWorker />
       </body>
     </html>

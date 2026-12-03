@@ -2,8 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CATEGORIES, requireUser, supabase, type Item, type Kind } from "@/lib/supabase";
-import { openOriginal, saveRating, shortDate, sourceLabel } from "@/lib/signals";
-import Thumb from "@/components/Thumb";
+import { openOriginal, saveRating, sourceLabel, youtubeId } from "@/lib/signals";
 import { HeartIcon, KIND } from "@/components/icons";
 
 type Liked = Item & { liked_at: string };
@@ -41,43 +40,43 @@ export default function Curtidos() {
   return (
     <main className="page">
       <header className="page-top">
-        <Link href="/" className="back">← Feed</Link>
         <h1>Curtidos</h1>
+        <p className="muted">{items ? `${items.length} guardado${items.length === 1 ? "" : "s"}` : "\u00a0"}</p>
       </header>
 
       <div className="filters" role="group" aria-label="Filtrar por categoria">
         <button aria-pressed={filter === "all"} onClick={() => setFilter("all")}>Tudo <small>{items?.length ?? 0}</small></button>
         {CATEGORIES.map((c) => (
-          <button key={c} aria-pressed={filter === c} className={`f-${c}`} onClick={() => setFilter(c)}>
+          <button key={c} aria-pressed={filter === c} className={`cat-${c}`} onClick={() => setFilter(c)}>
             {KIND[c].tab} <small>{counts[c]}</small>
           </button>
         ))}
       </div>
 
-      {items === null && <div className="center"><span className="spinner" /></div>}
+      {items === null && <div className="center"><span className="loader" aria-label="Carregando"><i /><i /><i /></span></div>}
       {items?.length === 0 && (
         <div className="empty">
           <h2>Nada curtido ainda</h2>
-          <p className="muted">No feed, arraste um card para a direita (ou toque em ♥) para guardá-lo aqui.</p>
+          <p className="muted">No feed, arraste um item para a direita ou toque duas vezes nele para guardar aqui.</p>
           <Link href="/" className="btn primary">Ir para o feed</Link>
         </div>
       )}
+      {items && items.length > 0 && shown.length === 0 && <p className="muted empty-filter">Nenhum {KIND[filter as Kind].label.toLowerCase()} curtido ainda.</p>}
 
-      <ul className="liked-list">
+      <ul className="grid">
         {shown.map((it) => {
           const off = removed.has(it.item_id);
           return (
-            <li key={it.item_id} className={`liked liked-${it.kind} ${off ? "is-off" : ""}`}>
-              <button className="liked-main" onClick={() => userId && openOriginal(userId, it)}>
-                <Thumb item={it} />
-                <span className="liked-text">
-                  <span className="liked-meta">{KIND[it.kind].label} · {sourceLabel(it)}{it.published_at && it.kind !== "book" ? ` · ${shortDate(it.published_at)}` : ""}</span>
-                  <strong>{it.kind === "book" ? `“${(it.summary ?? "").slice(0, 140)}${(it.summary ?? "").length > 140 ? "…" : ""}”` : it.title}</strong>
-                  {it.kind === "book" && <span className="liked-meta">{it.author}{it.source !== "zenquotes" ? ` · ${it.title}` : ""}</span>}
+            <li key={it.item_id} className={`tile cat-${it.kind} ${off ? "is-off" : ""}`}>
+              <button className="tile-main" onClick={() => userId && openOriginal(userId, it)} aria-label={`Abrir: ${it.title}`}>
+                {tileImage(it) && <TileImage src={tileImage(it)!} />}
+                <span className="tile-text">
+                  <strong>{it.kind === "book" ? `“${(it.summary ?? "").slice(0, 90)}${(it.summary ?? "").length > 90 ? "…" : ""}”` : it.title}</strong>
+                  <small>{it.kind === "book" ? it.author : sourceLabel(it)}</small>
                 </span>
               </button>
-              <button className={`heart ${off ? "" : "on"}`} onClick={() => toggle(it)} aria-pressed={!off} aria-label={off ? "Curtir de novo" : "Remover dos curtidos"}>
-                <HeartIcon filled={!off} />
+              <button className={`tile-heart ${off ? "" : "on"}`} onClick={() => toggle(it)} aria-pressed={!off} aria-label={off ? "Curtir de novo" : "Remover dos curtidos"}>
+                <HeartIcon size={20} filled={!off} />
               </button>
             </li>
           );
@@ -85,4 +84,18 @@ export default function Curtidos() {
       </ul>
     </main>
   );
+}
+
+function tileImage(it: Item): string | null {
+  if (it.kind === "book") return null;
+  if (it.image_url) return it.image_url;
+  const id = it.kind === "video" ? youtubeId(it.url) : null;
+  return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+}
+
+function TileImage({ src }: { src: string }) {
+  const [ok, setOk] = useState(true);
+  if (!ok) return null;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setOk(false)} />;
 }

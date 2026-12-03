@@ -10,7 +10,7 @@ type Props = {
   ratings: Record<number, Rating>;
   visible: boolean; // aba ativa e sem aba de leitura aberta (teclado e contagem de tempo)
   keyboard: boolean;
-  badge?: (index: number) => string | undefined;
+  onActive?: (index: number) => void; // índice do card na tela (barra de progresso do digest)
   footer?: React.ReactNode; // último "card" (fim do digest, carregando, acabou…)
   onRate: (item: Item, value: Rating) => void;
   onRead: (item: Item) => void;
@@ -21,9 +21,9 @@ type Props = {
 /**
  * Feed vertical em tela cheia, um card por vez (rolagem com encaixe).
  * Registra quanto tempo cada card ficou na tela (`view`), sinal fraco para o modelo.
- * Teclado: ↑/↓ ou K/J navegam, → ou L = gostei, ← ou H = não curti, Enter = ler, O = abrir.
+ * Teclado: ↑/↓ ou K/J navegam, → ou L = gostei, ← ou H = passo, Enter = ler, O = abrir.
  */
-export default function Reel({ userId, items, ratings, visible, keyboard, badge, footer, onRate, onRead, onOpen, onNearEnd }: Props) {
+export default function Reel({ userId, items, ratings, visible, keyboard, onActive, footer, onRate, onRead, onOpen, onNearEnd }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const seen = useRef<{ id: number; t: number } | null>(null);
@@ -67,6 +67,10 @@ export default function Reel({ userId, items, ratings, visible, keyboard, badge,
   }, [flush, visible, activeId]);
 
   useEffect(() => () => flush(), [flush]);
+
+  useEffect(() => {
+    onActive?.(active);
+  }, [active, onActive]);
 
   // --- carrega mais quando faltam poucos cards ---
   useEffect(() => {
@@ -115,7 +119,6 @@ export default function Reel({ userId, items, ratings, visible, keyboard, badge,
               item={it}
               rating={ratings[it.item_id] ?? it.rating ?? null}
               active={i === active && visible}
-              badge={badge?.(i)}
               onRate={(v) => rate(it, v, i)}
               onRead={() => onRead(it)}
               onOpen={() => onOpen(it)}
