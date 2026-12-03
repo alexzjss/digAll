@@ -8,3 +8,7 @@ __pycache__/
 .venv/
 *.tsbuildinfo
 next-env.d.ts
+
+# skills instaladas localmente (reinstale a partir do skills-lock.json)
+.agents/
+.claude/skills/
