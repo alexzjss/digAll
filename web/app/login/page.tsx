@@ -35,7 +35,15 @@ function LoginForm() {
   const next = safeNext(params.get("next"));
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  // Voltando do Google com "voltar" (página restaurada do cache), os botões não podem ficar travados.
+  useEffect(() => {
+    const reset = () => { setGoogleBusy(false); setSending(false); };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
 
   useEffect(() => {
     const err = params.get("error");
@@ -45,22 +53,22 @@ function LoginForm() {
   const redirectTo = () => `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
 
   async function google() {
-    setBusy(true);
+    setGoogleBusy(true);
     setStatus(null);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: redirectTo(), queryParams: { prompt: "select_account" } },
     });
-    if (error) { setStatus(friendly(error.message)); setBusy(false); }
+    if (error) { setStatus(friendly(error.message)); setGoogleBusy(false); }
   }
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    setSending(true);
     setStatus("Enviando…");
     const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo() } });
     setStatus(error ? friendly(error.message) : "Pronto. Abra o link que chegou no seu e-mail, neste mesmo navegador.");
-    setBusy(false);
+    setSending(false);
   }
 
   return (
@@ -69,7 +77,7 @@ function LoginForm() {
       <h1 className="login-title">digAll</h1>
       <p className="lede">Uma notícia, um paper, um vídeo e um trecho de livro por dia, escolhidos para você.</p>
 
-      <button className="btn primary wide google" type="button" onClick={google} disabled={busy}>
+      <button className="btn primary wide google" type="button" onClick={google} disabled={googleBusy}>
         <GoogleG /> Continuar com Google
       </button>
 
@@ -78,7 +86,7 @@ function LoginForm() {
       <form onSubmit={send}>
         <label htmlFor="email">E-mail</label>
         <input id="email" type="email" required autoComplete="email" placeholder="voce@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <div className="form-actions"><button className="btn wide" type="submit" disabled={busy}>Receber link de acesso</button></div>
+        <div className="form-actions"><button className="btn wide" type="submit" disabled={sending}>Receber link de acesso</button></div>
       </form>
       {status && <p className="muted" role="status" style={{ marginTop: 16 }}>{status}</p>}
     </main>
