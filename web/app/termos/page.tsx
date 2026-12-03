@@ -12,6 +12,9 @@ export default function Termos() {
       <h2>Uso</h2>
       <p className="lede">Use o app de forma pessoal e legítima. Não tente burlar o acesso, sobrecarregar o serviço ou usar a conta de outra pessoa.</p>
 
+      <h2>Perfis e compartilhamento</h2>
+      <p className="lede">Notas em digs fixados ou enviados são de responsabilidade de quem as escreve. Não use o app para assediar, enviar spam ou expor outras pessoas. Você pode bloquear qualquer pessoa, e podemos suspender contas que abusem desses recursos. Há um limite diário de envios.</p>
+
       <h2>Sem garantias</h2>
       <p className="lede">O serviço é oferecido como está, pode mudar ou ficar indisponível, e as recomendações são automáticas e podem errar. Podemos suspender contas que violem estes termos.</p>
 

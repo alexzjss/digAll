@@ -3,7 +3,10 @@ import { useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform, animate, type MotionValue, type PanInfo } from "framer-motion";
 import type { Item, Rating } from "@/lib/supabase";
 import { isOld, shortDate, sourceLabel, spotifyTrackId, youtubeId } from "@/lib/signals";
-import { ExternalIcon, HeartIcon, KIND, PlayIcon, ReadIcon, XIcon } from "./icons";
+import Link from "next/link";
+import { badgeText, profileUrl, type Badge } from "@/lib/social";
+import { Avatar } from "./People";
+import { ExternalIcon, HeartIcon, KIND, PinIcon, PlayIcon, ReadIcon, ShareIcon, XIcon } from "./icons";
 
 const SWIPE_PX = 110;
 const SWIPE_VELOCITY = 650;
@@ -16,6 +19,9 @@ type Props = {
   onRate: (value: Rating) => void;
   onRead: () => void;
   onOpen: () => void;
+  onShare: () => void;
+  /** Quem você segue e curtiu este dig (selo social). */
+  badge?: Badge;
 };
 
 /**
@@ -23,7 +29,7 @@ type Props = {
  * (ou sobre a foto, numa faixa de cartaz). Arrastar para a direita = gostei, para a esquerda = passo,
  * toque duplo = gostei. Os botões da lateral fazem o mesmo.
  */
-export default function Card({ item, rating, active, onRate, onRead, onOpen }: Props) {
+export default function Card({ item, rating, active, onRate, onRead, onOpen, onShare, badge }: Props) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-300, 0, 300], [-6, 0, 6]);
   const like = useTransform(x, [24, SWIPE_PX], [0, 1], { clamp: true });
@@ -65,6 +71,7 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen }: P
     if (target.closest("[data-read]")) readTimer.current = setTimeout(onRead, DOUBLE_TAP_MS);
   }
 
+  const social = <SocialTag item={item} badge={badge} />;
   const date = item.kind !== "book" && item.kind !== "music" ? shortDate(item.published_at) : "";
   const meta = (
     <p className="meta">
@@ -96,9 +103,9 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen }: P
         onTap={onTap}
       >
         {item.kind === "video" ? (
-          <VideoBody item={item} active={active} meta={meta} />
+          <VideoBody item={item} active={active} meta={meta} social={social} />
         ) : item.kind === "book" ? (
-          <BookBody item={item} />
+          <BookBody item={item} social={social} />
         ) : item.kind === "music" ? (
           <MusicBody item={item} active={active} />
         ) : photo ? (
@@ -106,6 +113,7 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen }: P
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="photo" src={item.image_url!} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setImgFailed(true)} draggable={false} />
             <div className="caption" data-read>
+              {social}
               <h2 className="tag-title">{item.title}</h2>
               {item.summary && <p className="summary">{item.summary}</p>}
               {meta}
@@ -113,6 +121,7 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen }: P
           </div>
         ) : (
           <div className="placard-body" data-read>
+            {social}
             <h2 className={`title ${titleSize(item.title)}`}>{item.title}</h2>
             {item.summary && <p className="summary">{item.summary}</p>}
             {item.author && item.kind === "paper" && <p className="byline">{item.author}</p>}
@@ -143,8 +152,42 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen }: P
         <button className="rail-btn" onClick={onOpen} title={item.kind === "music" ? "Abrir no Spotify (O)" : "Abrir o original (O)"}>
           <span className="rail-dot"><ExternalIcon /></span><span>Abrir</span>
         </button>
+        <button className="rail-btn" onClick={onShare} title="Compartilhar (S)">
+          <span className="rail-dot"><ShareIcon /></span><span>Enviar</span>
+        </button>
       </div>
     </article>
+  );
+}
+
+/**
+ * Etiqueta social no topo do cartaz: "Fixado por @ana" com a nota dela, ou "Ana e +2 que você segue curtiram".
+ * O nome leva ao perfil da pessoa.
+ */
+function SocialTag({ item, badge }: { item: Item; badge?: Badge }) {
+  if (item.pin) {
+    const p = item.pin;
+    return (
+      <div className="social-tag pinned">
+        <Link href={profileUrl(p.handle)} className="social-who">
+          <Avatar src={p.avatar} name={p.name || p.handle} size={22} />
+          <span><PinIcon size={13} filled /> Fixado por <b>@{p.handle}</b></span>
+        </Link>
+        {p.note && <p className="social-note">“{p.note}”</p>}
+      </div>
+    );
+  }
+  if (!badge?.people.length) return null;
+  const first = badge.people[0];
+  return (
+    <div className="social-tag">
+      <Link href={profileUrl(first.handle)} className="social-who">
+        <span className="social-faces" aria-hidden="true">
+          {badge.people.slice(0, 3).map((pp) => <Avatar key={pp.handle} src={pp.avatar} name={pp.name || pp.handle} size={22} />)}
+        </span>
+        <span><HeartIcon size={13} filled /> {badgeText(badge)}</span>
+      </Link>
+    </div>
   );
 }
 
@@ -186,13 +229,14 @@ function Burst({ x, y }: { x: number; y: number }) {
 }
 
 /** Vídeo: o quadro 16:9 dentro do cartaz rosa; tocar abre o player embutido (youtube-nocookie). Sai da tela = para. */
-function VideoBody({ item, active, meta }: { item: Item; active: boolean; meta: React.ReactNode }) {
+function VideoBody({ item, active, meta, social }: { item: Item; active: boolean; meta: React.ReactNode; social: React.ReactNode }) {
   const [playing, setPlaying] = useState(false);
   const id = youtubeId(item.url);
   const thumb = item.image_url || (id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null);
   const show = playing && active && id;
   return (
     <div className="video-body">
+      {social}
       <div className="video-frame">
         {show ? (
           <iframe
@@ -220,13 +264,14 @@ function VideoBody({ item, active, meta }: { item: Item; active: boolean; meta: 
 }
 
 /** Livro: o trecho é o cartaz. O corpo do texto acompanha o comprimento do trecho. */
-function BookBody({ item }: { item: Item }) {
+function BookBody({ item, social }: { item: Item; social: React.ReactNode }) {
   const text = item.summary ?? item.title;
   const size = text.length < 120 ? "xl" : text.length < 260 ? "lg" : text.length < 420 ? "md" : "sm";
   const [coverOk, setCoverOk] = useState(true);
   const isQuote = item.source === "zenquotes";
   return (
     <div className="book-body" data-read>
+      {social}
       <blockquote className={`quote quote-${size}`}>
         <p>“{text}”</p>
       </blockquote>
