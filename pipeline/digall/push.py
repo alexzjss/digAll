@@ -12,11 +12,29 @@ import os
 log = logging.getLogger(__name__)
 
 
-def message(titles: list[str]) -> dict:
-    """Payload que o service worker do app mostra (título, corpo, link)."""
+def social_line(shares: int, followers: int) -> str:
+    """'+2 digs recebidos, 1 novo seguidor' (vazio se não houver nada)."""
+    parts = []
+    if shares:
+        parts.append(f"+{shares} dig{'s' if shares > 1 else ''} recebido{'s' if shares > 1 else ''}")
+    if followers:
+        parts.append(f"{followers} novo{'s' if followers > 1 else ''} seguidor{'es' if followers > 1 else ''}")
+    return ", ".join(parts)
+
+
+def message(titles: list[str], social: tuple[int, int] | None = None) -> dict:
+    """Payload que o service worker do app mostra (título, corpo, link). `social` = (recebidos, seguidores novos)."""
     n = len(titles)
     body = " · ".join(t[:60] for t in titles[:2]) if titles else "Seu digest de hoje está pronto."
-    return {"title": f"Seu digest chegou: {n} {'item' if n == 1 else 'itens'}" if n else "Seu digest chegou", "body": body, "url": "/"}
+    extra = social_line(*social) if social else ""
+    if extra:
+        body = f"{extra} · {body}"
+    return {
+        "title": f"Seu digest chegou: {n} {'item' if n == 1 else 'itens'}" if n else "Seu digest chegou",
+        "body": body,
+        "url": "/",
+        "tag": "digest-diario",
+    }
 
 
 def send_all(subs: list[tuple], payloads: dict[str, dict]) -> list[int]:

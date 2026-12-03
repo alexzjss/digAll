@@ -3,10 +3,12 @@ import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Item } from "@/lib/supabase";
 import { shortDate, sourceLabel } from "@/lib/signals";
-import { ExternalIcon, KIND } from "./icons";
+import { ExternalIcon, KIND, ShareIcon } from "./icons";
 
 /** Aba de leitura que sobe de baixo: resumo completo e link para o original. Arraste para baixo ou Esc fecha. */
-export default function Sheet({ item, onClose, onOpen }: { item: Item | null; onClose: () => void; onOpen: (item: Item) => void }) {
+export default function Sheet({ item, onClose, onOpen, onShare }: {
+  item: Item | null; onClose: () => void; onOpen: (item: Item) => void; onShare?: (item: Item) => void;
+}) {
   useEffect(() => {
     if (!item) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -42,6 +44,7 @@ export default function Sheet({ item, onClose, onOpen }: { item: Item | null; on
                 {item.published_at && item.kind !== "book" && <><span aria-hidden="true">·</span><time>{shortDate(item.published_at)}</time></>}
               </p>
             </div>
+            {item.pin?.note && <p className="sheet-pin">Fixado por <strong>@{item.pin.handle}</strong>: “{item.pin.note}”</p>}
             {item.kind === "book" ? (
               <>
                 <blockquote className="sheet-quote">“{item.summary}”</blockquote>
@@ -59,6 +62,7 @@ export default function Sheet({ item, onClose, onOpen }: { item: Item | null; on
                 <ExternalIcon size={18} />
                 {item.kind === "paper" ? "Abrir paper" : item.kind === "video" ? "Ver no YouTube" : item.kind === "book" ? (item.source === "gutenberg" ? "Ler o livro" : "Ver fonte") : "Abrir notícia"}
               </button>
+              {onShare && <button className="btn" onClick={() => onShare(item)} aria-label="Compartilhar"><ShareIcon size={18} /></button>}
               <button className="btn" onClick={onClose}>Fechar</button>
             </div>
           </motion.section>

@@ -2,8 +2,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CATEGORIES, requireUser, supabase, type Item, type Kind } from "@/lib/supabase";
-import { openOriginal, saveRating, sourceLabel, youtubeId } from "@/lib/signals";
+import { openOriginal, saveRating, sourceLabel } from "@/lib/signals";
 import { HeartIcon, KIND } from "@/components/icons";
+import { TileImage, tileImage, tileTitle } from "@/components/DigGrid";
 
 type Liked = Item & { liked_at: string };
 
@@ -71,7 +72,7 @@ export default function Curtidos() {
               <button className="tile-main" onClick={() => userId && openOriginal(userId, it)} aria-label={`Abrir: ${it.title}`}>
                 {tileImage(it) && <TileImage src={tileImage(it)!} />}
                 <span className="tile-text">
-                  <strong>{it.kind === "book" ? `“${(it.summary ?? "").slice(0, 90)}${(it.summary ?? "").length > 90 ? "…" : ""}”` : it.title}</strong>
+                  <strong>{tileTitle(it)}</strong>
                   <small>{it.kind === "book" ? it.author : sourceLabel(it)}</small>
                 </span>
               </button>
@@ -84,18 +85,4 @@ export default function Curtidos() {
       </ul>
     </main>
   );
-}
-
-function tileImage(it: Item): string | null {
-  if (it.kind === "book") return null;
-  if (it.image_url) return it.image_url;
-  const id = it.kind === "video" ? youtubeId(it.url) : null;
-  return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
-}
-
-function TileImage({ src }: { src: string }) {
-  const [ok, setOk] = useState(true);
-  if (!ok) return null;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setOk(false)} />;
 }

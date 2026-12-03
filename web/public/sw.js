@@ -1,4 +1,4 @@
-// Service worker do digAll: notificação diária (Web Push) e abrir o app ao tocar nela.
+// Service worker do digAll: notificações (digest diário, dig recebido, novo seguidor) e abrir o app ao tocar nelas.
 // Sem cache offline de propósito: o conteúdo muda todo dia e vem do Supabase.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -15,7 +15,7 @@ self.addEventListener("push", (event) => {
       body: data.body || "Notícias, papers, vídeos e livros escolhidos para você.",
       icon: "/icons/icon-192.png",
       badge: "/icons/badge-96.png",
-      tag: "digest-diario",
+      tag: data.tag || "digest-diario", // cada envio/seguidor tem a sua: um não substitui o outro
       data: { url: data.url || "/" },
     }),
   );

@@ -33,6 +33,8 @@ export type Item = {
   image_url: string | null;
   explore?: boolean;
   rating?: Rating;
+  /** Veio ao feed como pin de alguém que você segue. */
+  pin?: { handle: string; name: string | null; avatar: string | null; note: string };
 };
 
 /** O middleware já barra quem não tem sessão; isto é a rede de segurança (sessão expirada com a aba aberta). */

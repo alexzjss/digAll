@@ -6,6 +6,8 @@ import { CATEGORIES, requireUser, supabase, type Item, type Kind, type Rating } 
 import { logEvent, openOriginal, saveRating, session } from "@/lib/signals";
 import Reel from "@/components/Reel";
 import Sheet from "@/components/Sheet";
+import ShareSheet from "@/components/ShareSheet";
+import { badges as loadBadges, feedPins, type Badge } from "@/lib/social";
 import { KIND, UndoIcon } from "@/components/icons";
 import { ONBOARDED_KEY, labelOf, loadCatalog, norm, type Catalog } from "@/lib/keywords";
 
@@ -24,7 +26,9 @@ export default function Home() {
   const [feeds, setFeeds] = useState<Record<Kind, FeedState>>({ news: EMPTY, paper: EMPTY, video: EMPTY, book: EMPTY });
   const [ratings, setRatings] = useState<Record<number, Rating>>({});
   const [sheet, setSheet] = useState<Item | null>(null);
-  const [toast, setToast] = useState<{ id: number; text: string; undo: () => void } | null>(null);
+  const [toast, setToast] = useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  const [sharing, setSharing] = useState<Item | null>(null);
+  const [social, setSocial] = useState<Record<number, Badge>>({});
   const [digestAt, setDigestAt] = useState(0);
   const [interests, setInterests] = useState<string[]>([]);
   const [filter, setFilter] = useState<string | null>(null);
@@ -60,8 +64,14 @@ export default function Home() {
       const items = (data as Item[]) ?? [];
       digestRef.current = items;
       setDigest(items);
+      addBadges(items);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // selo social ("Ana e +2 que você segue curtiram"): busca em lote para cada página que chega
+  const addBadges = useCallback((items: Item[]) => {
+    loadBadges(items.map((i) => i.item_id)).then((b) => Object.keys(b).length && setSocial((s) => ({ ...s, ...b })));
   }, []);
 
   function selectTab(t: Tab) {
@@ -79,22 +89,33 @@ export default function Home() {
     inflight.current.add(kind);
     setFeeds((f) => ({ ...f, [kind]: { ...f[kind], loading: true, error: false } }));
     const exclude = [...cur.items, ...digestRef.current].map((i) => i.item_id);
-    const { data, error } = await supabase.rpc("next_items", {
-      p_kind: kind,
-      p_limit: PAGE,
-      p_exclude: exclude,
-      p_likes: [...session.likes],
-      p_dislikes: [...session.dislikes],
-    });
+    // em paralelo: a página ranqueada e, no máximo, 1 pin de quem você segue (≈ 1 a cada 9 cards)
+    const [{ data, error }, pins] = await Promise.all([
+      supabase.rpc("next_items", {
+        p_kind: kind,
+        p_limit: PAGE,
+        p_exclude: exclude,
+        p_likes: [...session.likes],
+        p_dislikes: [...session.dislikes],
+      }),
+      feedPins(kind, exclude, 1),
+    ]);
     inflight.current.delete(kind);
+    let page = (data as Item[]) ?? [];
+    for (const p of pins) {
+      const at = page.findIndex((i) => i.item_id === p.item_id);
+      if (at >= 0) page[at] = { ...page[at], pin: p.pin }; // o ranking já trouxe: só ganha a etiqueta
+      else if (page.length) page = [...page.slice(0, 3), p, ...page.slice(3)];
+    }
+    if (!error) addBadges(page);
     setFeeds((f) => {
       const prev = f[kind];
       if (error) return { ...f, [kind]: { ...prev, loading: false, error: true } };
       const ids = new Set(prev.items.map((i) => i.item_id));
-      const fresh = ((data as Item[]) ?? []).filter((i) => !ids.has(i.item_id));
+      const fresh = page.filter((i) => !ids.has(i.item_id));
       return { ...f, [kind]: { items: [...prev.items, ...fresh], loading: false, done: fresh.length === 0, error: false } };
     });
-  }, []);
+  }, [addBadges]);
 
   useEffect(() => {
     if (userId && tab !== "today" && feeds[tab].items.length === 0 && !feeds[tab].done) loadMore(tab);
@@ -139,6 +160,12 @@ export default function Home() {
     [userId],
   );
   const open = useCallback((item: Item) => userId && openOriginal(userId, item), [userId]);
+  const share = useCallback((item: Item) => {
+    setToast(null);
+    setSharing(item);
+  }, []);
+  const closeShare = useCallback(() => setSharing(null), []);
+  const shareDone = useCallback((text: string) => setToast({ id: Date.now(), text }), []);
 
   // Filtro temporário por palavra-chave (não altera o perfil): casa o rótulo, a tradução e os apelidos no texto do item.
   const filterTerms = useMemo(() => {
@@ -205,25 +232,29 @@ export default function Home() {
                 userId={userId}
                 items={digestItems}
                 ratings={ratings}
-                visible={tab === t && !sheet}
-                keyboard={tab === t && !sheet}
+                visible={tab === t && !sheet && !sharing}
+                keyboard={tab === t && !sheet && !sharing}
                 onActive={setDigestAt}
                 footer={<DigestEnd items={digestItems} ratings={ratings} needsProfile={needsProfile} categories={categories} onPick={selectTab} filtered={!!filter} onClearFilter={() => setFilter(null)} />}
                 onRate={rate}
                 onRead={read}
                 onOpen={open}
+                onShare={share}
+                badges={social}
               />
             ) : (
               <Reel
                 userId={userId}
                 items={shown(t)}
                 ratings={ratings}
-                visible={tab === t && !sheet}
-                keyboard={tab === t && !sheet}
+                visible={tab === t && !sheet && !sharing}
+                keyboard={tab === t && !sheet && !sharing}
                 footer={<FeedEnd state={feeds[t]} kind={t} onRetry={() => loadMore(t)} onPick={selectTab} categories={categories} filtered={!!filter} onClearFilter={() => setFilter(null)} />}
                 onRate={rate}
                 onRead={read}
                 onOpen={open}
+                onShare={share}
+                badges={social}
                 onNearEnd={() => loadMore(t)}
               />
             )}
@@ -231,13 +262,14 @@ export default function Home() {
         ))
       )}
 
-      <Sheet item={sheet} onClose={() => setSheet(null)} onOpen={(i) => open(i)} />
+      <Sheet item={sheet} onClose={() => setSheet(null)} onOpen={(i) => open(i)} onShare={(i) => { setSheet(null); share(i); }} />
+      {userId && <ShareSheet userId={userId} item={sharing} onClose={closeShare} onDone={shareDone} />}
 
       <AnimatePresence>
         {toast && (
           <motion.div key={toast.id} className="toast" role="status" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 24, opacity: 0 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}>
             <span>{toast.text}</span>
-            <button onClick={toast.undo}><UndoIcon size={18} />Desfazer</button>
+            {toast.undo && <button onClick={toast.undo}><UndoIcon size={18} />Desfazer</button>}
           </motion.div>
         )}
       </AnimatePresence>

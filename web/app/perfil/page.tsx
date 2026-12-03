@@ -4,6 +4,7 @@ import { CATEGORIES, requireUser, supabase, type Kind } from "@/lib/supabase";
 import { disablePush, enablePush, pushStatus, type PushStatus } from "@/lib/push";
 import { KIND } from "@/components/icons";
 import KeywordPicker, { type Blocked } from "@/components/KeywordPicker";
+import SocialSettings from "@/components/SocialSettings";
 import { LIMITS, loadCatalog, likedTexts, norm, suggest, addValue, type Catalog } from "@/lib/keywords";
 
 type Tags = { topics: string[]; about: string[]; avoid: string[]; notes: string[] };
@@ -140,6 +141,8 @@ export default function Perfil() {
         </div>
       )}
       <p className="lede">O que você escreve aqui guia as recomendações desde o primeiro dia. Depois, cada gostei e passo refina o resto.</p>
+
+      {uid && <SocialSettings uid={uid} />}
 
       <form onSubmit={save}>
         <fieldset className="group">

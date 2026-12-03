@@ -120,11 +120,13 @@ def set_item_embeddings(conn, ids, vecs):
 
 
 def cleanup(conn, keep_days: int):
-    """Plano grátis tem 500 MB: apaga itens velhos que ninguém avaliou nem recebeu no digest."""
+    """Plano grátis tem 500 MB: apaga itens velhos que ninguém avaliou, fixou, enviou nem recebeu no digest."""
     return conn.execute(
         """delete from items i where i.fetched_at < now() - make_interval(days => %s)
            and not exists (select 1 from feed f where f.item_id = i.id)
-           and not exists (select 1 from ratings r where r.item_id = i.id)""",
+           and not exists (select 1 from ratings r where r.item_id = i.id)
+           and not exists (select 1 from pins p where p.item_id = i.id)
+           and not exists (select 1 from shares s where s.item_id = i.id)""",
         (keep_days,),
     ).rowcount
 
@@ -206,6 +208,41 @@ def candidates(conn, uid, days: int, book_days: int = 60):
     kinds = [r[1] for r in rows]
     X = np.asarray([_np(r[2]) for r in rows], dtype=np.float32) if rows else np.zeros((0, 384), np.float32)
     return ids, kinds, X
+
+
+def followee_likes(conn, uid, days: int = 60) -> dict[int, int]:
+    """{item_id: nº de pessoas que `uid` segue e curtiram} — só perfis públicos e sem bloqueio (mesma regra do app)."""
+    rows = conn.execute(
+        """select r.item_id, count(*) from follows f
+             join profiles p on p.id = f.followee and p.is_public
+             join ratings r on r.user_id = f.followee and r.rating = 1
+                           and r.created_at > now() - make_interval(days => %s)
+            where f.follower = %s
+              and not exists (select 1 from blocks b where (b.blocker = f.follower and b.blocked = f.followee)
+                                                        or (b.blocker = f.followee and b.blocked = f.follower))
+            group by r.item_id""",
+        (days, uid),
+    ).fetchall()
+    return {int(i): int(n) for i, n in rows}
+
+
+def social_summary(conn, hours: int = 24) -> dict[str, tuple[int, int]]:
+    """{user_id: (digs recebidos e ainda não vistos, seguidores novos)} nas últimas `hours` horas, para o push diário."""
+    out: dict[str, tuple[int, int]] = {}
+    for uid, shares, followers in conn.execute(
+        """select p.id,
+                  (select count(*) from shares s where s.recipient = p.id and s.seen_at is null
+                      and s.created_at > now() - make_interval(hours => %s)
+                      and not exists (select 1 from blocks b where (b.blocker = s.recipient and b.blocked = s.sender)
+                                                                or (b.blocker = s.sender and b.blocked = s.recipient))),
+                  (select count(*) from follows f where f.followee = p.id
+                      and f.created_at > greatest(p.social_seen_at, now() - make_interval(hours => %s)))
+             from profiles p""",
+        (hours, hours),
+    ).fetchall():
+        if shares or followers:
+            out[str(uid)] = (int(shares), int(followers))
+    return out
 
 
 def liked_texts(conn, uid, days: int = 30) -> list[str]:

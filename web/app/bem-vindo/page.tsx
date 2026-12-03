@@ -20,10 +20,16 @@ export default function BemVindo() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [handle, setHandle] = useState<string | null>(null);
 
   useEffect(() => {
     loadCatalog().then(setCatalog).catch(() => {});
-    requireUser().then(setUid);
+    requireUser().then(async (id) => {
+      setUid(id);
+      if (!id) return;
+      const { data } = await supabase.from("profiles").select("handle, is_public").eq("id", id).single();
+      if (data?.is_public) setHandle(data.handle);
+    });
   }, []);
 
   const cur = STEPS[step];
@@ -86,6 +92,11 @@ export default function BemVindo() {
 
       <footer className="onb-actions">
         {error && <p className="kw-note" role="alert">{error}</p>}
+        {handle && (
+          <p className="muted onb-social">
+            Seu perfil <strong>@{handle}</strong> é público: quem te seguir vê o que você curte, fixa e abre, e seus temas (nunca o que evitar). Dá para mudar o @ ou deixar privado no Perfil.
+          </p>
+        )}
         {needMore && <p className="muted" role="status">Escolha pelo menos {LIMITS.onboardingMin} temas ({tags.topics.length}/{LIMITS.onboardingMin}) ou toque em Pular.</p>}
         <div>
           {step > 0 && <button type="button" className="btn" onClick={() => setStep(step - 1)}>Voltar</button>}

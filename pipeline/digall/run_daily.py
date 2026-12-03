@@ -111,7 +111,7 @@ def main() -> None:
             if not ids:
                 log.warning("sem candidatos para %s", uid)
                 continue
-            scores = rank.score(u, X, kinds, rng)
+            scores = rank.social_boost(rank.score(u, X, kinds, rng), ids, db.followee_likes(conn, uid))
             picks = rank.daily_digest(scores, kinds, categories, rate, rng)
             db.write_feed(conn, uid, today, [(ids[i], pos, s, e) for pos, (i, s, e) in enumerate(picks)])
             conn.commit()
@@ -136,7 +136,8 @@ def main() -> None:
 
         # 6b) notificação para quem ganhou digest novo
         titles = db.digest_titles(conn, today)
-        payloads = {uid: push.message(titles.get(uid, [])) for uid in new_digests}
+        social = db.social_summary(conn)
+        payloads = {uid: push.message(titles.get(uid, []), social.get(uid)) for uid in new_digests}
         db.delete_push_subscriptions(conn, push.send_all(db.push_subscriptions(conn), payloads))
         conn.commit()
 

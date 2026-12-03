@@ -2,6 +2,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import ServiceWorker from "@/components/ServiceWorker";
 import BottomNav from "@/components/BottomNav";
+import SocialConsent from "@/components/SocialConsent";
 
 export const metadata: Metadata = {
   title: "digAll",
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <BottomNav />
+        <SocialConsent />
         <ServiceWorker />
       </body>
     </html>
