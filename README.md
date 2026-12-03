@@ -34,6 +34,24 @@ que aprende com você. Arraste para a direita (gostei) ou para a esquerda (não 
 Errou o gesto? O aviso "Desfazer" fica 4 s na tela. Tudo que você curte vai para **Curtidos**.
 No **Perfil** dá para desligar categorias e ativar a notificação diária.
 
+## Pessoas (camada social)
+
+Inspirada no Pinterest, não no Instagram: o centro são os digs, não as pessoas.
+
+| O quê | Como funciona |
+|---|---|
+| **Perfil** | `/u/<@usuário>`: foto, @, fixados, curtidos, abertos (clicados no original) e temas. O @ nasce do nome do Google (nunca do e-mail) e pode ser trocado no Perfil. |
+| **Seguir** | Assimétrico, sem pedido de amizade. Só perfis públicos. |
+| **Enviar** (botão da lateral ou tecla S) | *Fixar* no seu perfil com uma nota; *enviar* direto para quem você segue (chega em Pessoas → Recebidos); ou mandar o *link* `/d/<id>` para fora. |
+| **Afinidade** | % calculada pelo cosseno entre os vetores de interesse das duas pessoas, mais os temas em comum. A aba Descobrir sugere quem tem gosto parecido. |
+| **No feed** | Selo "Ana e +2 que você segue curtiram"; pins de quem você segue entram no feed da categoria (no máximo 1 por página de 8); e curtidas de quem você segue dão um empurrão leve no ranking (até 3 pessoas, ≈ 0,03 de cosseno). |
+| **Privacidade** | Perfil público ou privado (Perfil → Perfil social). Nunca aparecem: "não quero ver", descartes, tempo de tela, o que só passou pelo feed. Bloquear desfaz o seguir nos dois sentidos e esconde tudo. Quem já usava antes desta versão fica privado até responder ao aviso. |
+| **Avisos** | Push na hora para "recebeu um dig" e "novo seguidor" (opcional, variáveis em `web/.env.example`) e um resumo "+2 digs recebidos, 1 novo seguidor" no push diário. Ponto de novidade na aba Pessoas. |
+
+Todas as regras de quem vê o quê ficam no banco (migration `0005_social.sql`, aplicada no Supabase fora deste repositório público): as tabelas antigas
+continuam "só o dono" e as leituras sobre outras pessoas passam por funções que aplicam público/privado e bloqueios.
+Na escala atual (dezenas de pessoas), tudo é calculado na hora, sem pré-processamento.
+
 ## Como o modelo aprende
 
 | Camada | Quando | O que faz |
@@ -84,3 +102,5 @@ cd web && cp .env.example .env.local && npm install && npm run dev
 - [ ] Bluesky/Mastodon e transcrições do YouTube para embeddings melhores.
 - [ ] Reranker cross-encoder fine-tunado quando houver mais de 1.000 avaliações.
 - [ ] Busca semântica nos Curtidos.
+- [ ] Coleções (pastas) de digs, públicas ou privadas, que dá para seguir.
+- [ ] Denúncia de notas e perfis; pré-cálculo da afinidade no job diário quando passar de ~1.000 pessoas.

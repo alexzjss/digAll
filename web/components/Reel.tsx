@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Item, Rating } from "@/lib/supabase";
+import type { Badge } from "@/lib/social";
 import { logEvent } from "@/lib/signals";
 import Card from "./Card";
 
@@ -15,15 +16,17 @@ type Props = {
   onRate: (item: Item, value: Rating) => void;
   onRead: (item: Item) => void;
   onOpen: (item: Item) => void;
+  onShare: (item: Item) => void;
+  badges?: Record<number, Badge>;
   onNearEnd?: () => void;
 };
 
 /**
  * Feed vertical em tela cheia, um card por vez (rolagem com encaixe).
  * Registra quanto tempo cada card ficou na tela (`view`), sinal fraco para o modelo.
- * Teclado: ↑/↓ ou K/J navegam, → ou L = gostei, ← ou H = passo, Enter = ler, O = abrir.
+ * Teclado: ↑/↓ ou K/J navegam, → ou L = gostei, ← ou H = passo, Enter = ler, O = abrir, S = compartilhar.
  */
-export default function Reel({ userId, items, ratings, visible, keyboard, onActive, footer, onRate, onRead, onOpen, onNearEnd }: Props) {
+export default function Reel({ userId, items, ratings, visible, keyboard, onActive, footer, onRate, onRead, onOpen, onShare, badges, onNearEnd }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const seen = useRef<{ id: number; t: number } | null>(null);
@@ -103,12 +106,13 @@ export default function Reel({ userId, items, ratings, visible, keyboard, onActi
       else if (k === "arrowleft" || k === "h") rate(item, -1, active);
       else if (k === "enter") onRead(item);
       else if (k === "o") onOpen(item);
+      else if (k === "s") onShare(item);
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keyboard, items, active, go, rate, onRead, onOpen]);
+  }, [keyboard, items, active, go, rate, onRead, onOpen, onShare]);
 
   return (
     <div className="reel" ref={ref}>
@@ -122,6 +126,8 @@ export default function Reel({ userId, items, ratings, visible, keyboard, onActi
               onRate={(v) => rate(it, v, i)}
               onRead={() => onRead(it)}
               onOpen={() => onOpen(it)}
+              onShare={() => onShare(it)}
+              badge={badges?.[it.item_id]}
             />
           ) : (
             <div className="card card-placeholder" aria-hidden="true" />

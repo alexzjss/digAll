@@ -43,6 +43,24 @@ export const SavedIcon = ({ size, filled }: P) => (
 export const UserIcon = ({ size }: P) => (
   <svg {...base(size)}><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6" /></svg>
 );
+export const ShareIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5" /><path d="M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2" /></svg>
+);
+export const PeopleIcon = ({ size }: P) => (
+  <svg {...base(size)}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.6 3.5-5.5 6.5-5.5s5.7 1.9 6.5 5.5" /><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.8.8 3 2.6 3.5 5.2" /></svg>
+);
+export const PinIcon = ({ size, filled }: P) => (
+  <svg {...base(size)} fill={filled ? "currentColor" : "none"}><path d="M9 3h6l-1 6 4 4H6l4-4z" /><path d="M12 13v8" /></svg>
+);
+export const SendIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M21 3L10 14" /><path d="M21 3l-7 18-4-7-7-4z" /></svg>
+);
+export const LinkIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
+);
+export const BackIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M15 5l-7 7 7 7" /></svg>
+);
 export const UndoIcon = ({ size }: P) => (
   <svg {...base(size)}><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
 );

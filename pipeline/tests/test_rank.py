@@ -206,3 +206,29 @@ def test_push_message_and_skip_without_key(monkeypatch):
     assert m["title"] == "Seu digest chegou: 3 itens" and "Um título" in m["body"] and m["url"] == "/"
     monkeypatch.delenv("VAPID_PRIVATE_KEY", raising=False)
     assert push.send_all([(1, "u", "https://push", "k", "a")], {"u": m}) == []
+
+
+# ---------- camada social ----------
+def test_social_boost_is_a_capped_tiebreak():
+    from digall import rank
+
+    scores = np.asarray([0.80, 0.80, 0.70, 0.50], dtype=np.float32)
+    ids = [10, 11, 12, 13]
+    out = rank.social_boost(scores, ids, {11: 1, 12: 9})
+    assert out[1] > out[0]  # empate desfeito por quem você segue
+    assert out[2] == np.float32(0.70) + np.float32(rank.SOCIAL_BOOST * rank.SOCIAL_CAP)  # teto de 3 pessoas
+    assert out[0] > out[2]  # não passa por cima de um item claramente melhor para você
+    assert out[3] == scores[3]
+    assert rank.social_boost(scores, ids, {}) is scores
+
+
+def test_daily_push_mentions_social_news():
+    from digall import push
+
+    m = push.message(["Título A", "Título B"], (2, 1))
+    assert m["body"].startswith("+2 digs recebidos, 1 novo seguidor · ")
+    assert m["tag"] == "digest-diario"
+    assert push.message(["A"], (1, 0))["body"].startswith("+1 dig recebido · ")
+    assert push.message(["A"], (0, 3))["body"].startswith("3 novos seguidores · ")
+    assert push.message(["A"])["body"] == "A"
+    assert push.message(["A"], (0, 0))["body"] == "A"

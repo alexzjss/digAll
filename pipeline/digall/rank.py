@@ -9,6 +9,8 @@ Camadas:
      (peso = min(1, nº de avaliações / 100)).
   4. Bandit de exploração: a fração de descoberta sobe ou desce conforme os itens de descoberta
      recebem mais ou menos 👍 que os 'seguros'.
+  5. Sinal social: itens curtidos por quem a pessoa segue ganham um empurrão leve (até 3 pessoas).
+     É um desempate, não um feed de amigos: o gosto da própria pessoa continua mandando.
 
 O feed infinito de cada categoria é ranqueado no Postgres (função next_items) a partir dos
 vetores calculados aqui; o digest diário é montado aqui mesmo.
@@ -25,6 +27,8 @@ FULL_MODEL_AT = 100
 BASE_EXPLORE = 0.2
 CATEGORY_WEIGHT = 0.6  # quanto o gosto específico da categoria desloca o vetor geral
 WEAK = 0.2  # peso dos sinais fracos (tempo de tela) relativo a uma avaliação
+SOCIAL_BOOST = 0.015  # por pessoa seguida que curtiu (até SOCIAL_CAP); equivale a ~0,03 de cosseno, igual ao next_items
+SOCIAL_CAP = 3
 
 
 def _unit(v: np.ndarray) -> np.ndarray:
@@ -105,6 +109,14 @@ def score(u: UserState, X: np.ndarray, kinds: list[str], rng: np.random.Generato
         base[mask] = (X[mask] @ q + 1) / 2
     learned, alpha = learned_scores(u, X)
     return base if learned is None else (1 - alpha) * base + alpha * learned
+
+
+def social_boost(scores: np.ndarray, ids: list[int], followee_likes: dict[int, int]) -> np.ndarray:
+    """Soma SOCIAL_BOOST por pessoa seguida que curtiu o item (no máximo SOCIAL_CAP pessoas)."""
+    if not followee_likes:
+        return scores
+    bump = np.asarray([min(followee_likes.get(i, 0), SOCIAL_CAP) for i in ids], dtype=np.float32)
+    return scores + SOCIAL_BOOST * bump
 
 
 def explore_rate(stats: dict) -> float:
