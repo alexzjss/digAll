@@ -99,3 +99,18 @@ def test_keyphrases_without_llm():
     ]
     kws = keyphrases(texts, fake_embed, top_n=3)
     assert len(kws) == 3 and all(isinstance(k, str) and k for k in kws)
+
+
+def test_entry_image_extraction_and_https_only():
+    from digall.enrich import og_image  # noqa: F401  (importa sem erro)
+    from digall.sources.feeds import entry_image, https_image
+
+    assert https_image("http://x.com/a.jpg") == "https://x.com/a.jpg"
+    assert https_image("//x.com/a.jpg") == "https://x.com/a.jpg"
+    assert https_image("data:image/png;base64,AAAA") is None
+    assert https_image("https://x.com/pixel.gif") is None
+    yt = {"media_thumbnail": [{"url": "https://i.ytimg.com/vi/abc/hqdefault.jpg"}]}
+    assert entry_image(yt) == "https://i.ytimg.com/vi/abc/hqdefault.jpg"
+    html_entry = {"summary": '<p>oi</p><img src="http://x.com/capa.png" width=600>'}
+    assert entry_image(html_entry) == "https://x.com/capa.png"
+    assert entry_image({"summary": "sem imagem"}) is None

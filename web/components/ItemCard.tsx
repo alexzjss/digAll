@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
 import { supabase, type FeedItem } from "@/lib/supabase";
-
-const KIND_LABEL = { paper: "📄 paper", news: "📰 notícia", video: "▶️ vídeo", post: "💬 post" } as const;
+import { ExternalIcon, KIND, ThumbDown, ThumbUp } from "./icons";
+import Thumb from "./Thumb";
 
 // Sinal implícito "dwell": quanto tempo a pessoa ficou fora da aba depois de abrir o link.
 let pending: { itemId: number; userId: string; t: number } | null = null;
@@ -16,8 +16,9 @@ if (typeof document !== "undefined") {
   });
 }
 
-export default function ItemCard({ item, userId }: { item: FeedItem; userId: string }) {
+export default function ItemCard({ item, userId, lead = false, index = 0 }: { item: FeedItem; userId: string; lead?: boolean; index?: number }) {
   const [rating, setRating] = useState<FeedItem["rating"]>(item.rating);
+  const { label, Icon } = KIND[item.kind];
 
   async function rate(value: 1 | -1) {
     const next = rating === value ? null : value;
@@ -34,21 +35,41 @@ export default function ItemCard({ item, userId }: { item: FeedItem; userId: str
     pending = { itemId: item.item_id, userId, t: Date.now() };
   }
 
-  const date = item.published_at ? new Date(item.published_at).toLocaleDateString("pt-BR") : null;
+  const date = item.published_at ? new Date(item.published_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }) : null;
+  const host = item.source.includes(":") ? item.source.split(":")[1] : item.source;
 
   return (
-    <article className={`card ${rating === -1 ? "rated-1" : ""}`}>
-      <div className="meta">
-        <span className="tag">{KIND_LABEL[item.kind]}</span>
-        {item.explore && <span className="tag explore" title="Item de descoberta: fora do seu padrão, para o modelo explorar">✨ descoberta</span>}
-        <span>{item.source}</span>
-        {date && <span>· {date}</span>}
-      </div>
-      <h2><a href={item.url} target="_blank" rel="noopener noreferrer" onClick={open}>{item.title}</a></h2>
-      {item.summary && <p>{item.summary}</p>}
-      <div className="actions">
-        <button className={`like ${rating === 1 ? "on" : ""}`} onClick={() => rate(1)} aria-pressed={rating === 1} aria-label="Gostei">👍</button>
-        <button className={`dislike ${rating === -1 ? "on" : ""}`} onClick={() => rate(-1)} aria-pressed={rating === -1} aria-label="Não gostei">👎</button>
+    <article className={`entry ${lead ? "entry-lead" : ""} ${rating === -1 ? "is-disliked" : ""}`} style={{ ["--i" as string]: index } as React.CSSProperties}>
+      <a className="entry-media" href={item.url} target="_blank" rel="noopener noreferrer" onClick={open} tabIndex={-1} aria-hidden="true">
+        <Thumb item={item} />
+      </a>
+
+      <div className="entry-body">
+        <p className="entry-meta">
+          <span className="kind"><Icon size={14} />{label}</span>
+          <span className="dot" aria-hidden="true" />
+          <span>{host}</span>
+          {date && <><span className="dot" aria-hidden="true" /><time>{date}</time></>}
+          {item.explore && <span className="badge" title="Fora do seu padrão: serve para o modelo explorar">Descoberta</span>}
+        </p>
+
+        <h2 className="entry-title">
+          <a href={item.url} target="_blank" rel="noopener noreferrer" onClick={open}>
+            {item.title}
+            <ExternalIcon size={14} />
+          </a>
+        </h2>
+
+        {item.summary && <p className="entry-summary">{item.summary}</p>}
+
+        <div className="entry-actions" role="group" aria-label="Avaliar este item">
+          <button className={`icon-btn like ${rating === 1 ? "on" : ""}`} onClick={() => rate(1)} aria-pressed={rating === 1}>
+            <ThumbUp /><span>Gostei</span>
+          </button>
+          <button className={`icon-btn dislike ${rating === -1 ? "on" : ""}`} onClick={() => rate(-1)} aria-pressed={rating === -1}>
+            <ThumbDown /><span>Não curti</span>
+          </button>
+        </div>
       </div>
     </article>
   );

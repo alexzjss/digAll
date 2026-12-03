@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import yaml
 
-from digall import db, rank
+from digall import db, enrich, rank
 from digall.embed import embed, text_vector
 from digall.keywords import keyphrases
 from digall.sources import arxiv, feeds
@@ -103,6 +103,15 @@ def main() -> None:
                 "digest %s: %d itens (exploração %.0f%%, 👍%d 👎%d)",
                 uid, len(picks), rate * 100, len(u.liked), len(u.disliked),
             )
+
+        # imagens: completa og:image só dos itens que aparecem no feed de hoje
+        filled = 0
+        for item_id, url in db.feed_items_missing_image(conn, today):
+            if img := enrich.og_image(url):
+                db.set_item_image(conn, item_id, img)
+                filled += 1
+        conn.commit()
+        log.info("imagens completadas via og:image: %d", filled)
 
         log.info("limpeza: %d itens antigos removidos", db.cleanup(conn, limits.get("keep_days", 60)))
         conn.commit()

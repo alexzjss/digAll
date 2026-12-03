@@ -13,18 +13,20 @@ export default function Login() {
       email,
       options: { emailRedirectTo: window.location.origin, shouldCreateUser: false },
     });
-    setStatus(error ? `Erro: ${error.message}` : "Pronto! Abra o link que chegou no seu e-mail.");
+    setStatus(error ? `Erro: ${error.message}` : "Pronto. Abra o link que chegou no seu e-mail.");
   }
 
   return (
-    <main>
-      <h1>digAll</h1>
-      <p className="muted">Entre com o seu e-mail (só pessoas convidadas).</p>
+    <main style={{ maxWidth: 440 }}>
+      <header className="topbar"><span className="wordmark">dig<b>All</b></span></header>
+      <h1>Entrar</h1>
+      <p className="lede">Seu digest diário, escolhido para você. O acesso é só por convite: use o e-mail que recebeu.</p>
       <form onSubmit={send}>
-        <input type="email" required placeholder="voce@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <p><button className="primary" type="submit">Receber link de acesso</button></p>
+        <label htmlFor="email" style={{ marginTop: 0 }}>E-mail</label>
+        <input id="email" type="email" required autoComplete="email" placeholder="voce@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <div className="form-actions"><button className="primary" type="submit">Receber link de acesso</button></div>
       </form>
-      {status && <p className="muted">{status}</p>}
+      {status && <p className="muted" role="status" style={{ marginTop: 16 }}>{status}</p>}
     </main>
   );
 }

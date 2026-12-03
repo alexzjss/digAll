@@ -13,6 +13,7 @@ class Item:
     summary: str = ""
     author: str = ""
     published_at: datetime | None = None
+    image_url: str | None = None
 
     def text(self) -> str:
         """Texto usado para gerar o embedding."""

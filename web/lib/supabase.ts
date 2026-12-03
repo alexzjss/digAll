@@ -27,5 +27,6 @@ export type FeedItem = {
   summary: string | null;
   author: string | null;
   published_at: string | null;
+  image_url: string | null;
   rating: -1 | 1 | null;
 };

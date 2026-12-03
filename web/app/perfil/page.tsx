@@ -45,13 +45,14 @@ export default function Perfil() {
 
   return (
     <main>
-      <header><h1>Seu perfil</h1><Link href="/" className="muted">← feed</Link></header>
-      <p className="muted">Isso vira um vetor de "essência" que guia as recomendações desde o primeiro dia. Seu feedback refina tudo depois.</p>
+      <header className="topbar"><Link href="/" className="wordmark">dig<b>All</b></Link><nav className="nav"><Link href="/">Voltar ao feed</Link></nav></header>
+      <h1>Seu perfil</h1>
+      <p className="lede">Isso vira um vetor de essência que guia as recomendações desde o primeiro dia. O seu feedback refina tudo depois.</p>
       <form onSubmit={save}>
-        <label>Quem é você e o que quer aprender?
+        <label htmlFor="about" style={{ marginTop: 0 }}>Quem é você e o que quer aprender?
           <small>Área, trabalho, projetos, curiosidades, valores, o tipo de conteúdo que te prende. Quanto mais concreto, melhor.</small>
         </label>
-        <textarea {...field("about")} placeholder="Ex.: Sou engenheiro de software, curioso por ML aplicado a recomendação, neurociência e economia comportamental. Gosto de papers com intuição clara e vídeos que explicam matemática visualmente…" />
+        <textarea id="about" {...field("about")} placeholder="Ex.: Sou engenheiro de software, curioso por ML aplicado a recomendação, neurociência e economia comportamental. Gosto de papers com intuição clara e vídeos que explicam matemática visualmente…" />
 
         <label>O que você NÃO quer ver?<small>Vira um vetor negativo que empurra esses assuntos para baixo.</small></label>
         <textarea {...field("avoid")} placeholder="Ex.: fofoca de celebridades, cripto especulativo, futebol…" />
@@ -65,8 +66,7 @@ export default function Perfil() {
         <label>Itens por dia</label>
         <input type="number" min={5} max={40} value={p.items_per_day} onChange={(e) => setP({ ...p, items_per_day: Number(e.target.value) })} />
 
-        <p><button className="primary" type="submit">Salvar perfil</button></p>
-        {status && <p className="muted">{status}</p>}
+        <div className="form-actions"><button className="primary" type="submit">Salvar perfil</button>{status && <span className="muted" role="status">{status}</span>}</div>
       </form>
     </main>
   );

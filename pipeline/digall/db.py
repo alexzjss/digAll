@@ -37,16 +37,33 @@ def users(conn):
 
 # ---------- itens ----------
 def upsert_items(conn, items: list[Item]) -> int:
-    n = 0
+    """Insere itens novos; para itens já existentes só completa a imagem se ainda não havia."""
+    new = 0
     with conn.cursor() as cur:
         for it in items:
             cur.execute(
-                """insert into items (url, source, kind, title, summary, author, published_at)
-                   values (%s,%s,%s,%s,%s,%s,%s) on conflict (url) do nothing""",
-                (it.url, it.source, it.kind, it.title, it.summary, it.author, it.published_at),
+                """insert into items (url, source, kind, title, summary, author, published_at, image_url)
+                   values (%s,%s,%s,%s,%s,%s,%s,%s)
+                   on conflict (url) do update set image_url = excluded.image_url
+                     where items.image_url is null and excluded.image_url is not null
+                   returning (xmax = 0)""",
+                (it.url, it.source, it.kind, it.title, it.summary, it.author, it.published_at, it.image_url),
             )
-            n += cur.rowcount
-    return n
+            row = cur.fetchone()
+            new += bool(row and row[0])
+    return new
+
+
+def feed_items_missing_image(conn, day, limit: int = 60):
+    return conn.execute(
+        """select distinct i.id, i.url from feed f join items i on i.id = f.item_id
+           where f.day = %s and i.image_url is null and i.kind in ('news','post') limit %s""",
+        (day, limit),
+    ).fetchall()
+
+
+def set_item_image(conn, item_id, image_url):
+    conn.execute("update items set image_url=%s where id=%s", (image_url, item_id))
 
 
 def items_missing_embedding(conn):

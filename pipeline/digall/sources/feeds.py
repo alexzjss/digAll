@@ -25,6 +25,44 @@ def _date(entry) -> datetime | None:
     return datetime(*t[:6], tzinfo=timezone.utc) if t else None
 
 
+_IMG = re.compile(r"""<img[^>]+src=["']([^"']+)["']""", re.I)
+
+
+def https_image(url: str | None) -> str | None:
+    """Só aceita imagens https (o app roda em https; http seria bloqueado como conteúdo misto)."""
+    if not url:
+        return None
+    url = html.unescape(url.strip())
+    if url.startswith("//"):
+        url = "https:" + url
+    if url.startswith("http://"):
+        url = "https://" + url[len("http://"):]
+    if not url.startswith("https://") or len(url) > 1000:
+        return None
+    if any(bad in url.lower() for bad in ("pixel", "spacer", "1x1", "/emoji/", "feedburner")):
+        return None
+    return url
+
+
+def entry_image(e) -> str | None:
+    """Miniatura do item: media:thumbnail (YouTube), media:content, enclosure ou 1º <img> do HTML."""
+    for key in ("media_thumbnail", "media_content"):
+        for m in e.get(key) or []:
+            if m.get("url") and (key == "media_thumbnail" or "image" in (m.get("type") or "image")):
+                if img := https_image(m["url"]):
+                    return img
+    for link in e.get("links") or []:
+        if link.get("rel") == "enclosure" and "image" in (link.get("type") or ""):
+            if img := https_image(link.get("href")):
+                return img
+    blobs = [e.get("summary") or ""] + [c.get("value", "") for c in e.get("content") or []]
+    for blob in blobs:
+        if m := _IMG.search(blob):
+            if img := https_image(m.group(1)):
+                return img
+    return None
+
+
 def parse_feed(url: str, source: str, kind: str, limit: int) -> list[Item]:
     feed = feedparser.parse(url, agent=UA)
     if feed.bozo and not feed.entries:
@@ -48,6 +86,7 @@ def parse_feed(url: str, source: str, kind: str, limit: int) -> list[Item]:
                 summary=clean(summary),
                 author=clean(e.get("author"), 200),
                 published_at=_date(e),
+                image_url=entry_image(e),
             )
         )
     return items
