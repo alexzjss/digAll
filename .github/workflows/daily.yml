@@ -1,0 +1,39 @@
+name: digest-diario
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # 06:17 em São Paulo (UTC−3)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Refazer o digest de hoje"
+        type: boolean
+        default: false
+
+concurrency: digest
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - name: Cache do modelo de embeddings
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ hashFiles('pipeline/digall/embed.py') }}
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+      - name: Coletar, aprender e montar digests
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m digall.run_daily ${{ inputs.force && '--force' || '' }}

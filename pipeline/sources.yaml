@@ -1,0 +1,35 @@
+# Fontes fixas coletadas todo dia (compartilhadas por todos os usuários).
+# Tudo aqui é gratuito e sem chave de API.
+# As buscas personalizadas (arXiv por palavra-chave) são geradas automaticamente
+# a partir dos perfis e dos itens curtidos — veja digall/keywords.py.
+
+arxiv:
+  # Novidades destas categorias entram sempre no pool. https://arxiv.org/category_taxonomy
+  categories: [cs.AI, cs.LG, cs.CL]
+  per_category: 40
+  per_query: 15
+
+rss:
+  # name: url   (kind = news)
+  hn: https://hnrss.org/best
+  lobsters: https://lobste.rs/rss
+  quanta: https://www.quantamagazine.org/feed/
+  mit-tech-review: https://www.technologyreview.com/feed/
+  nexo: https://www.nexojornal.com.br/rss.xml
+
+youtube:
+  # name: channel_id  (RSS público: youtube.com/feeds/videos.xml?channel_id=...)
+  3blue1brown: UCYO_jab_esuFRV4b17AJtAw
+  two-minute-papers: UCbfYPyITQ-7l4upoX8nvctg
+  veritasium: UCHnyfMqiRRG1u-2MsSQLbXA
+
+reddit:
+  # subreddits (top do dia via RSS)
+  - MachineLearning
+  - science
+  - programming
+
+limits:
+  per_feed: 30          # máx. itens por feed RSS
+  keep_days: 60         # itens nunca mostrados/avaliados mais velhos que isso são apagados
+  candidate_days: 7     # janela de itens considerados para o feed de hoje
