@@ -12,7 +12,7 @@ const LINKS = [
 /** Navegação principal: barra inferior no celular, coluna à esquerda no desktop. Some no login. */
 export default function BottomNav() {
   const path = usePathname();
-  if (path.startsWith("/login")) return null;
+  if (path.startsWith("/login") || path.startsWith("/bem-vindo")) return null;
   return (
     <nav className="nav" aria-label="Principal">
       <Link href="/" className="nav-brand" aria-label="digAll, início">

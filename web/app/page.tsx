@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { CATEGORIES, requireUser, supabase, type Item, type Kind, type Rating } from "@/lib/supabase";
@@ -7,6 +7,7 @@ import { logEvent, openOriginal, saveRating, session } from "@/lib/signals";
 import Reel from "@/components/Reel";
 import Sheet from "@/components/Sheet";
 import { KIND, UndoIcon } from "@/components/icons";
+import { ONBOARDED_KEY, labelOf, loadCatalog, norm, type Catalog } from "@/lib/keywords";
 
 type Tab = "today" | Kind;
 type FeedState = { items: Item[]; loading: boolean; done: boolean; error: boolean };
@@ -25,6 +26,9 @@ export default function Home() {
   const [sheet, setSheet] = useState<Item | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string; undo: () => void } | null>(null);
   const [digestAt, setDigestAt] = useState(0);
+  const [interests, setInterests] = useState<string[]>([]);
+  const [filter, setFilter] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
   const feedsRef = useRef(feeds);
   feedsRef.current = feeds;
   const digestRef = useRef<Item[]>([]);
@@ -34,8 +38,16 @@ export default function Home() {
     requireUser().then(async (uid) => {
       if (!uid) return;
       setUserId(uid);
-      const { data: p } = await supabase.from("profiles").select("about, categories").eq("id", uid).single();
-      setNeedsProfile(!p?.about?.trim());
+      const { data: p } = await supabase.from("profiles").select("about, categories, topics, about_tags, notes_tags, avoid_tags").eq("id", uid).single();
+      const mine: string[] = [...new Set([...(p?.topics ?? []), ...(p?.about_tags ?? []), ...(p?.notes_tags ?? [])] as string[])];
+      const empty = !mine.length && !(p?.avoid_tags ?? []).length && !p?.about?.trim();
+      setNeedsProfile(empty);
+      setInterests(mine);
+      if (mine.length) loadCatalog().then(setCatalog).catch(() => {});
+      if (empty && !localStorage.getItem(ONBOARDED_KEY)) {
+        window.location.href = "/bem-vindo";
+        return;
+      }
       const cats = CATEGORIES.filter((c) => (p?.categories ?? CATEGORIES).includes(c));
       setCategories(cats.length ? cats : CATEGORIES);
       const saved = localStorage.getItem("digall.tab") as Tab | null;
@@ -128,8 +140,31 @@ export default function Home() {
   );
   const open = useCallback((item: Item) => userId && openOriginal(userId, item), [userId]);
 
+  // Filtro temporário por palavra-chave (não altera o perfil): casa o rótulo, a tradução e os apelidos no texto do item.
+  const filterTerms = useMemo(() => {
+    if (!filter) return null;
+    const k = catalog?.byValue.get(norm(filter));
+    return [filter, ...(k ? [k.en, k.pt, ...k.aliases] : [])].map(norm).filter((t) => t.length >= 3);
+  }, [filter, catalog]);
+  const matches = useCallback(
+    (i: Item) => {
+      if (!filterTerms) return true;
+      const text = ` ${norm(`${i.title} ${i.summary ?? ""} ${i.author ?? ""}`)} `;
+      return filterTerms.some((t) => text.includes(` ${t}`));
+    },
+    [filterTerms],
+  );
+
   const tabs: Tab[] = ["today", ...categories];
-  const digestItems = (digest ?? []).filter((i) => categories.includes(i.kind));
+  const digestItems = (digest ?? []).filter((i) => categories.includes(i.kind) && matches(i));
+  const shown = (kind: Kind) => feeds[kind].items.filter(matches);
+
+  // com filtro ligado, continua buscando páginas até achar itens (o feed é ranqueado, não filtrado, no servidor)
+  useEffect(() => {
+    if (!userId || !filter || tab === "today") return;
+    const f = feeds[tab];
+    if (!f.loading && !f.done && !f.error && f.items.filter(matches).length < 4 && f.items.length < 160) loadMore(tab);
+  }, [userId, filter, tab, feeds, matches, loadMore]);
 
   return (
     <main className="app" data-tab={tab}>
@@ -149,6 +184,15 @@ export default function Home() {
             </button>
           ))}
         </nav>
+        {interests.length > 0 && (
+          <div className="kwfilter" role="group" aria-label="Filtrar por tema">
+            {interests.map((v) => (
+              <button key={v} type="button" aria-pressed={filter === v} onClick={() => setFilter(filter === v ? null : v)}>
+                {labelOf(catalog, v)}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
       {!userId || digest === null ? (
@@ -164,7 +208,7 @@ export default function Home() {
                 visible={tab === t && !sheet}
                 keyboard={tab === t && !sheet}
                 onActive={setDigestAt}
-                footer={<DigestEnd items={digestItems} ratings={ratings} needsProfile={needsProfile} categories={categories} onPick={selectTab} />}
+                footer={<DigestEnd items={digestItems} ratings={ratings} needsProfile={needsProfile} categories={categories} onPick={selectTab} filtered={!!filter} onClearFilter={() => setFilter(null)} />}
                 onRate={rate}
                 onRead={read}
                 onOpen={open}
@@ -172,11 +216,11 @@ export default function Home() {
             ) : (
               <Reel
                 userId={userId}
-                items={feeds[t].items}
+                items={shown(t)}
                 ratings={ratings}
                 visible={tab === t && !sheet}
                 keyboard={tab === t && !sheet}
-                footer={<FeedEnd state={feeds[t]} kind={t} onRetry={() => loadMore(t)} onPick={selectTab} categories={categories} />}
+                footer={<FeedEnd state={feeds[t]} kind={t} onRetry={() => loadMore(t)} onPick={selectTab} categories={categories} filtered={!!filter} onClearFilter={() => setFilter(null)} />}
                 onRate={rate}
                 onRead={read}
                 onOpen={open}
@@ -224,8 +268,9 @@ function CategoryLinks({ categories, onPick }: { categories: Kind[]; onPick: (t:
   );
 }
 
-function DigestEnd({ items, ratings, needsProfile, categories, onPick }: {
+function DigestEnd({ items, ratings, needsProfile, categories, onPick, filtered, onClearFilter }: {
   items: Item[]; ratings: Record<number, Rating>; needsProfile: boolean; categories: Kind[]; onPick: (t: Tab) => void;
+  filtered: boolean; onClearFilter: () => void;
 }) {
   const r = (i: Item) => ratings[i.item_id] ?? i.rating ?? null;
   const rated = items.filter((i) => r(i) !== null).length;
@@ -233,7 +278,13 @@ function DigestEnd({ items, ratings, needsProfile, categories, onPick }: {
   return (
     <div className="card card-end">
       <div className="end-inner">
-        {items.length === 0 ? (
+        {items.length === 0 && filtered ? (
+          <>
+            <h2>Nada do digest com esse tema</h2>
+            <p className="muted">Nenhum item de hoje fala disso. Veja as categorias, que têm bem mais.</p>
+            <button className="btn primary" onClick={onClearFilter}>Limpar filtro</button>
+          </>
+        ) : items.length === 0 ? (
           <>
             <h2>O primeiro digest chega amanhã cedo</h2>
             <p className="muted">A coleta roda todo dia por volta das 6h. Enquanto isso, as categorias já têm o que ver.</p>
@@ -262,8 +313,9 @@ function DigestEnd({ items, ratings, needsProfile, categories, onPick }: {
   );
 }
 
-function FeedEnd({ state, kind, onRetry, onPick, categories }: {
+function FeedEnd({ state, kind, onRetry, onPick, categories, filtered, onClearFilter }: {
   state: FeedState; kind: Kind; onRetry: () => void; onPick: (t: Tab) => void; categories: Kind[];
+  filtered: boolean; onClearFilter: () => void;
 }) {
   if (state.error) {
     return (
@@ -275,6 +327,15 @@ function FeedEnd({ state, kind, onRetry, onPick, categories }: {
     );
   }
   if (!state.done) return <Loading />;
+  if (filtered) {
+    return (
+      <div className={`card card-end cat-${kind}`}><div className="end-inner">
+        <h2>Fim dos itens com esse tema</h2>
+        <p className="muted">Procuramos nos itens ranqueados para você e não há mais nada que case com o filtro.</p>
+        <button className="btn primary" onClick={onClearFilter}>Limpar filtro</button>
+      </div></div>
+    );
+  }
   return (
     <div className={`card card-end cat-${kind}`}><div className="end-inner">
       <h2>{state.items.length ? `Acabaram ${KIND[kind].tab.toLowerCase()} por hoje` : `Ainda não há ${KIND[kind].tab.toLowerCase()}`}</h2>
