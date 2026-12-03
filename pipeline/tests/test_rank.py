@@ -232,3 +232,27 @@ def test_daily_push_mentions_social_news():
     assert push.message(["A"], (0, 3))["body"].startswith("3 novos seguidores · ")
     assert push.message(["A"])["body"] == "A"
     assert push.message(["A"], (0, 0))["body"] == "A"
+
+
+def test_empty_vapid_subject_falls_back_to_default(monkeypatch):
+    # GitHub entrega variável não definida como string vazia: não pode virar claim "sub" vazio
+    from digall import push
+
+    seen = {}
+
+    def fake_webpush(**kw):
+        seen["claims"] = kw["vapid_claims"]
+
+    import sys, types
+
+    class WebPushException(Exception):
+        pass
+
+    fake = types.ModuleType("pywebpush")
+    fake.webpush = fake_webpush
+    fake.WebPushException = WebPushException
+    monkeypatch.setitem(sys.modules, "pywebpush", fake)  # não precisa da lib real para testar o fallback
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", "x")
+    monkeypatch.setenv("VAPID_SUBJECT", "")
+    push.send_all([(1, "u", "https://e/1", "p", "a")], {"u": {"title": "t"}})
+    assert seen["claims"]["sub"] == "mailto:digall@example.com"
