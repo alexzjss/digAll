@@ -82,6 +82,19 @@ DATABASE_URL=postgresql://... python -m digall.run_daily --skip-fetch   # só ra
 cd web && cp .env.example .env.local && npm install && npm run dev
 ```
 
+**Bancada do digest** (`pipeline/bench/`): roda o pipeline real dia após dia, em datas simuladas,
+com personas de interesses diferentes, e confere invariantes e precisão. Usa um Postgres com
+pgvector e um banco descartável (o nome precisa conter `bench`, porque o script apaga o schema):
+
+```bash
+cd pipeline && BENCH_DATABASE_URL=postgresql://postgres@localhost:5433/digall_bench \
+  python -m bench.simulate --days 40 --out bench-report.md
+BENCH_DATABASE_URL=... pytest tests/test_bench.py    # sem a variável, esses testes são pulados
+```
+
+O embedding na bancada é determinístico (por tópico), não o modelo multilíngue, então ela mede a
+lógica de ranqueamento e o banco, não a qualidade semântica do modelo real.
+
 ## Próximos passos
 
 - [ ] "Já sabia" e "mais disso / menos disso" como gestos extras.
