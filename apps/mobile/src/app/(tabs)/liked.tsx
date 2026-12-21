@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { Page } from "@/components/ui";
+import { Icon } from "@/components/Icon";
 import { ReadingSheet } from "@/components/ReadingSheet";
 import { ShareSheet } from "@/components/ShareSheet";
 import { saveRating, type FeedItem } from "@digall/core";
@@ -50,7 +51,7 @@ export default function LikedScreen() {
       {loading ? <Text style={styles.muted}>Carregando seus itens…</Text> : null}
       {!loading && items.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyGlyph}>♥</Text>
+          <Icon color={colors.news} filled name="heart" size={36} />
           <Text style={styles.emptyTitle}>Seus próximos favoritos começam aqui.</Text>
           <Text style={styles.muted}>Toque em Gostei no feed para guardar uma descoberta.</Text>
         </View>
@@ -78,8 +79,14 @@ export default function LikedScreen() {
             </View>
           </Pressable>
           <View style={styles.actions}>
-            <Pressable accessibilityRole="button" onPress={() => void unlike(item)} style={styles.action}><Text style={styles.actionText}>♥ Tirar dos curtidos</Text></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => setSharing(item)} style={styles.action}><Text style={styles.actionText}>Enviar ↗</Text></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => void unlike(item)} style={styles.action}>
+              <Icon color={colors.news} filled name="heart" size={14} />
+              <Text style={styles.actionText}>Tirar dos curtidos</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setSharing(item)} style={styles.action}>
+              <Icon color={colors.muted} name="send" size={14} />
+              <Text style={styles.actionText}>Enviar</Text>
+            </Pressable>
             <Pressable accessibilityRole="button" onPress={() => void openOriginal(userId ?? "", item)} style={styles.action}><Text style={styles.actionText}>Original</Text></Pressable>
           </View>
         </View>
@@ -93,7 +100,6 @@ export default function LikedScreen() {
 const styles = StyleSheet.create({
   muted: { color: colors.faint, fontFamily: "Inter_400Regular", fontSize: 13, lineHeight: 20 },
   empty: { alignItems: "center", gap: 12, paddingHorizontal: 20, paddingVertical: 54 },
-  emptyGlyph: { color: colors.news, fontSize: 38 },
   emptyTitle: { color: colors.text, fontFamily: "Fraunces_600SemiBold", fontSize: 22, textAlign: "center" },
   card: { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 16, borderWidth: 1, marginBottom: 12, overflow: "hidden" },
   row: { flexDirection: "row", gap: 12, padding: 12 },
@@ -105,6 +111,6 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontFamily: "Fraunces_500Medium", fontSize: 17, lineHeight: 22 },
   source: { color: colors.muted, fontFamily: "Inter_400Regular", fontSize: 11 },
   actions: { borderTopColor: colors.line, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 10, paddingVertical: 5 },
-  action: { minHeight: 42, justifyContent: "center", paddingHorizontal: 9 },
+  action: { alignItems: "center", flexDirection: "row", gap: 5, minHeight: 42, justifyContent: "center", paddingHorizontal: 9 },
   actionText: { color: colors.muted, fontFamily: "Inter_600SemiBold", fontSize: 11 },
 });

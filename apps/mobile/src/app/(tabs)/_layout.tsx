@@ -1,16 +1,17 @@
 import { Redirect, Tabs } from "expo-router";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Icon, type IconName } from "@/components/Icon";
 import { LoadingScreen } from "@/components/ui";
 import { useAuth } from "@/providers/AuthProvider";
 import { colors } from "@/theme";
 
-const icons: Record<string, string> = {
-  index: "◉",
-  explore: "⌕",
-  liked: "♥",
-  people: "♧",
-  profile: "●",
+const icons: Record<string, IconName> = {
+  index: "home",
+  explore: "explore",
+  liked: "heart",
+  people: "people",
+  profile: "profile",
 };
 
 export default function TabLayout() {
@@ -28,12 +29,12 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.line,
-          height: 62 + insets.bottom,
-          paddingBottom: Math.max(insets.bottom, 8),
-          paddingTop: 7,
+          height: 78 + insets.bottom,
+          paddingBottom: Math.max(insets.bottom, 10),
+          paddingTop: 8,
         },
         tabBarLabelStyle: styles.label,
-        tabBarIcon: ({ color }) => <Text style={[styles.icon, { color }]}>{icons[route.name] ?? "·"}</Text>,
+        tabBarIcon: ({ color }) => <Icon color={String(color ?? colors.text)} name={icons[route.name] ?? "home"} size={22} />,
       })}
     >
       <Tabs.Screen name="index" options={{ title: "Início" }} />
@@ -46,6 +47,5 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  icon: { fontFamily: "Inter_600SemiBold", fontSize: 19, lineHeight: 23 },
-  label: { fontFamily: "Inter_600SemiBold", fontSize: 10, marginTop: 1 },
+  label: { fontFamily: "Inter_600SemiBold", fontSize: 11, lineHeight: 14, marginTop: 2 },
 });

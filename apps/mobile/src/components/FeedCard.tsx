@@ -18,6 +18,7 @@ import {
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Icon } from "@/components/Icon";
 import { colors, categoryColors, categoryLabels } from "@/theme";
 
 type FeedCardProps = {
@@ -180,7 +181,7 @@ export function FeedCard(props: FeedCardProps) {
           </View>
           {isMedia && mediaUrl && !playerOpen && active && (
             <Pressable accessibilityLabel={`Reproduzir ${categoryLabels[kind].singular.toLowerCase()}`} onPress={startPlayer} style={styles.playButton}>
-              <Text style={styles.playGlyph}>▶</Text>
+              <Icon color={colors.text} name="play" size={22} />
             </Pressable>
           )}
           {playerOpen && mediaUrl && (
@@ -244,7 +245,7 @@ export function FeedCard(props: FeedCardProps) {
           onPress={closePlayer}
           style={styles.closePlayer}
         >
-          <Text style={styles.closeGlyph}>×</Text>
+          <Icon color={colors.text} name="close" size={22} />
         </Pressable>
       )}
       <View style={styles.rail}>
@@ -260,20 +261,20 @@ export function FeedCard(props: FeedCardProps) {
           onPress={() => onRate(rating === 1 ? null : 1)}
           style={styles.railButton}
         >
-          <Text style={[styles.railGlyph, rating === 1 && styles.selectedLike]}>♥</Text>
+          <Icon color={rating === 1 ? colors.news : colors.text} filled={rating === 1} name="heart" size={22} />
           {likeCount > 0 && <Text style={styles.likeCount}>{likeCount}</Text>}
           <Text style={styles.railLabel}>Gostei</Text>
         </Pressable>
         <Pressable accessibilityLabel="Passo" accessibilityRole="button" onPress={() => onRate(rating === -1 ? null : -1)} style={styles.railButton}>
-          <Text style={styles.railGlyph}>⌄</Text>
+          <Icon color={colors.text} name="pass" size={22} />
           <Text style={styles.railLabel}>Passo</Text>
         </Pressable>
         <Pressable accessibilityLabel="Ler" accessibilityRole="button" onPress={() => onRead(item)} style={styles.railButton}>
-          <Text style={styles.railGlyph}>▤</Text>
+          <Icon color={colors.text} name="read" size={22} />
           <Text style={styles.railLabel}>Ler</Text>
         </Pressable>
         <Pressable accessibilityLabel="Enviar" accessibilityRole="button" onPress={() => onShare(item)} style={styles.railButton}>
-          <Text style={styles.railGlyph}>↗</Text>
+          <Icon color={colors.text} name="send" size={22} />
           <Text style={styles.railLabel}>Enviar</Text>
         </Pressable>
       </View>
@@ -302,7 +303,6 @@ const styles = StyleSheet.create({
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 3 },
   badge: { borderRadius: 11, borderWidth: 1, fontFamily: "Inter_600SemiBold", fontSize: 10, overflow: "hidden", paddingHorizontal: 8, paddingVertical: 4 },
   playButton: { alignItems: "center", backgroundColor: "rgba(0,0,0,0.55)", borderColor: "rgba(255,255,255,0.8)", borderRadius: 32, borderWidth: 1, height: 64, justifyContent: "center", left: "50%", position: "absolute", top: "42%", transform: [{ translateX: -32 }], width: 64, zIndex: 2 },
-  playGlyph: { color: colors.text, fontSize: 24, marginLeft: 4 },
   surpriseBlur: { ...StyleSheet.absoluteFill, zIndex: 3 },
   surprise: { ...StyleSheet.absoluteFill, alignItems: "center", backgroundColor: "rgba(10,10,12,0.58)", justifyContent: "center", padding: 26, zIndex: 4 },
   surpriseContent: { alignItems: "center", gap: 16, maxWidth: 280 },
@@ -313,13 +313,10 @@ const styles = StyleSheet.create({
   player: { ...StyleSheet.absoluteFill, backgroundColor: "#000", zIndex: 5 },
   webview: { backgroundColor: "#000", flex: 1 },
   closePlayer: { alignItems: "center", backgroundColor: "rgba(14,14,16,0.84)", borderColor: "rgba(255,255,255,0.38)", borderRadius: 26, borderWidth: 1, height: 48, justifyContent: "center", left: 14, position: "absolute", top: 14, width: 48, zIndex: 8 },
-  closeGlyph: { color: colors.text, fontFamily: "Inter_400Regular", fontSize: 28, lineHeight: 32, marginTop: -2 },
   rail: { alignItems: "center", bottom: 14, gap: 10, position: "absolute", right: 10, zIndex: 7 },
   railButton: { alignItems: "center", backgroundColor: "rgba(10,10,12,0.42)", borderRadius: 18, justifyContent: "center", minHeight: 56, width: 58 },
   sourceAvatar: { alignItems: "center", backgroundColor: "rgba(255,255,255,0.18)", borderRadius: 18, borderWidth: 1.5, height: 34, justifyContent: "center", width: 34 },
   sourceInitial: { color: colors.text, fontFamily: "Inter_600SemiBold", fontSize: 15 },
-  railGlyph: { color: colors.text, fontFamily: "Inter_600SemiBold", fontSize: 23, lineHeight: 26 },
-  selectedLike: { color: colors.news },
   railLabel: { color: colors.text, fontFamily: "Inter_600SemiBold", fontSize: 9, marginTop: 1 },
   likeCount: { color: colors.text, fontFamily: "Inter_600SemiBold", fontSize: 10, marginTop: -2 },
 });

@@ -37,6 +37,7 @@ import {
   type StreakState,
 } from "@digall/core";
 import { FeedCard } from "@/components/FeedCard";
+import { Icon } from "@/components/Icon";
 import { ReadingSheet } from "@/components/ReadingSheet";
 import { ShareSheet } from "@/components/ShareSheet";
 import { StoriesViewer } from "@/components/StoriesViewer";
@@ -297,8 +298,9 @@ export default function HomeScreen() {
       <View style={styles.topbar}>
         <Text style={styles.wordmark}>digAll</Text>
         <Pressable accessibilityLabel="Ver sua sequência" onPress={() => setStreakOpen(true)} style={styles.streakPill}>
-          <Text style={styles.flame}>🔥</Text>
+          <Icon color={colors.news} name="flame" size={16} />
           <Text style={styles.streakNumber}>{streak?.current ?? 0}</Text>
+          <Text style={styles.streakProtections}>{streak?.freezes ?? 0} proteção{streak?.freezes === 1 ? "" : "ões"}</Text>
         </Pressable>
       </View>
       <ScrollView horizontal contentContainerStyle={styles.storyRow} showsHorizontalScrollIndicator={false} style={styles.storyScroll}>
@@ -436,7 +438,7 @@ export default function HomeScreen() {
       <Modal animationType={reduceMotion ? "none" : "fade"} onRequestClose={() => setStreakOpen(false)} transparent visible={streakOpen}>
         <View style={styles.modalBackdrop}>
           <View style={styles.streakModal}>
-            <Text style={styles.modalFlame}>🔥</Text>
+            <View style={styles.modalFlame}><Icon color={colors.news} name="flame" size={38} /></View>
             <Text style={styles.modalTitle}>{streak?.current ?? 0} dias de curiosidade</Text>
             <Text style={styles.modalCopy}>Sua sequência cresce quando você conclui as histórias ou lê cinco itens em um dia.</Text>
             <View style={styles.statsRow}>
@@ -458,9 +460,9 @@ const styles = StyleSheet.create({
   safe: { backgroundColor: colors.ink, flex: 1 },
   topbar: { alignItems: "center", flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 18, paddingTop: 4, paddingBottom: 5 },
   wordmark: { color: colors.text, fontFamily: "Fraunces_600SemiBold", fontSize: 27, letterSpacing: -1 },
-  streakPill: { alignItems: "center", backgroundColor: colors.raised, borderColor: colors.line, borderRadius: 18, borderWidth: 1, flexDirection: "row", gap: 5, minHeight: 34, paddingHorizontal: 12 },
-  flame: { fontSize: 14 },
+  streakPill: { alignItems: "center", backgroundColor: colors.raised, borderColor: colors.line, borderRadius: 18, borderWidth: 1, flexDirection: "row", gap: 6, minHeight: 34, paddingHorizontal: 10 },
   streakNumber: { color: colors.text, fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  streakProtections: { color: colors.faint, fontFamily: "Inter_500Medium", fontSize: 10 },
   storyScroll: { flexGrow: 0, flexShrink: 0, height: 82 },
   storyRow: { alignItems: "flex-start", gap: 15, paddingHorizontal: 17, paddingBottom: 8, paddingTop: 2 },
   storyButton: { alignItems: "center", minWidth: 58 },
@@ -491,7 +493,7 @@ const styles = StyleSheet.create({
   retryText: { color: colors.ink, fontFamily: "Inter_600SemiBold", fontSize: 13 },
   modalBackdrop: { alignItems: "center", backgroundColor: "rgba(0,0,0,0.68)", flex: 1, justifyContent: "center", padding: 24 },
   streakModal: { alignItems: "center", backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 24, borderWidth: 1, maxWidth: 400, padding: 24, width: "100%" },
-  modalFlame: { fontSize: 40, marginBottom: 8 },
+  modalFlame: { marginBottom: 8 },
   modalTitle: { color: colors.text, fontFamily: "Fraunces_600SemiBold", fontSize: 25, textAlign: "center" },
   modalCopy: { color: colors.muted, fontFamily: "Inter_400Regular", fontSize: 14, lineHeight: 20, marginTop: 10, textAlign: "center" },
   statsRow: { flexDirection: "row", justifyContent: "space-around", marginVertical: 22, width: "100%" },
