@@ -97,8 +97,8 @@ export function FeedCard(props: FeedCardProps) {
         }
       });
     const pan = Gesture.Pan()
-      .activeOffsetX([-12, 12])
-      .failOffsetY([-24, 24])
+      .activeOffsetX([-15, 15])
+      .failOffsetY([-10, 10])
       .onUpdate((event) => {
         // eslint-disable-next-line react-hooks/immutability
         offset.value = event.translationX;
@@ -132,7 +132,7 @@ export function FeedCard(props: FeedCardProps) {
   return (
     <View style={[styles.card, { height }]}>
       <BlurTargetView ref={blurTarget} style={styles.body}>
-        <GestureDetector gesture={tapGesture}>
+        <GestureDetector gesture={tapGesture} touchAction="pan-y">
         <Animated.View style={[styles.bodyContent, cardStyle]}>
           {photo ? (
             <Image
