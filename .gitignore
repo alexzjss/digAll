@@ -15,3 +15,4 @@ next-env.d.ts
 
 # esquema do banco: mantido fora do repositório
 supabase/
+/supabase

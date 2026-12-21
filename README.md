@@ -55,23 +55,30 @@ Cada reação (♥, ✕, clique, tempo de tela) atualiza o vetor de interesse. O
 
 ## Como rodar localmente
 
-Requisitos: Node.js e Python. O banco e as chaves não ficam neste repositório.
+Requisitos: Node.js 22, Python 3.12 e Docker. O schema e as chaves não ficam neste repositório; o schema fica no repositório privado `digAll-infra`.
 
 ```bash
-# web
-cd web
-cp .env.example .env.local   # preencha com a URL e a chave anônima do seu Supabase
-npm install
+# banco local (na raiz do digAll)
+cp -a /caminho/para/digAll-infra/supabase ./supabase
+npx supabase start
+
+# web (na raiz do digAll)
+npm ci
+cp apps/web/.env.example apps/web/.env.local
+# preencha NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY
 npm run dev
 
 # pipeline (ranking e coleta)
 cd pipeline
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 pytest -q
-DATABASE_URL=postgresql://... python -m digall.run_daily --skip-fetch   # só ranqueia
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  python -m digall.run_daily --skip-fetch
 ```
 
-As variáveis que o app e o job diário leem estão em `web/.env.example` e em `.github/workflows/daily.yml`.
+As variáveis que o app e o job diário leem estão em `apps/web/.env.example` e em `.github/workflows/daily.yml`.
 
 ## Personalizar as fontes
 
@@ -81,10 +88,11 @@ Edite `pipeline/sources.yaml`: categorias do arXiv, feeds RSS, canais do YouTube
 
 | Pasta | Conteúdo |
 |---|---|
-| `web/` | App Next.js (páginas, componentes, PWA) |
+| `apps/web/` | App Next.js (páginas, componentes, PWA) |
+| `packages/core/` | Tipos, helpers puros e acesso a dados compartilhados |
 | `pipeline/` | Coleta, embeddings, ranking e envio do digest (Python) |
 | `pipeline/sources.yaml` | Fontes de conteúdo |
-| `.github/workflows/daily.yml` | Job diário |
+| `.github/workflows/` | CI e job diário |
 | `PRODUCT.md`, `DESIGN.md` | Produto e linguagem visual |
 
 ## Próximos passos

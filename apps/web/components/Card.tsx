@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform, animate, type MotionValue, type PanInfo } from "framer-motion";
-import type { Item, Rating } from "@/lib/supabase";
+import type { Item, Rating } from "@digall/core";
 import { isOld, shortDate, sourceLabel, spotifyTrackId, youtubeId } from "@/lib/signals";
 import Link from "next/link";
 import { badgeText, profileUrl, type Badge } from "@/lib/social";

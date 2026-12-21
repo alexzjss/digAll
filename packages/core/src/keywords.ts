@@ -1,6 +1,4 @@
-"use client";
-// Catálogo de palavras-chave do seletor: busca sem acento/caixa, sinônimos pt/en e sugestões pelo perfil.
-import { supabase } from "./supabase";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type Keyword = { slug: string; en: string; pt: string; area: string; aliases: string[]; auto: boolean };
 export const ONBOARDED_KEY = "digall.onboarded";
@@ -15,19 +13,19 @@ export const norm = (s: string) =>
 export type Catalog = {
   all: Keyword[];
   areas: string[];
-  byValue: Map<string, Keyword>; // valor guardado (rótulo em inglês, normalizado) → palavra-chave
-  haystack: Map<string, string[]>; // slug → termos normalizados (en, pt, apelidos)
+  byValue: Map<string, Keyword>;
+  haystack: Map<string, string[]>;
 };
 
-let cached: Promise<Catalog> | null = null;
+const cachedCatalogs = new WeakMap<SupabaseClient, Promise<Catalog>>();
 
-export function loadCatalog(): Promise<Catalog> {
-  cached ??= (async () => {
-    const { data, error } = await supabase.from("keywords").select("slug, label_en, label_pt, area, aliases, source").order("area").order("label_pt");
-    if (error) {
-      cached = null; // tenta de novo na próxima vez
-      throw error;
-    }
+export async function loadCatalog(client: SupabaseClient): Promise<Catalog> {
+  const cached = cachedCatalogs.get(client);
+  if (cached) return cached;
+
+  const loading = (async () => {
+    const { data, error } = await client.from("keywords").select("slug, label_en, label_pt, area, aliases, source").order("area").order("label_pt");
+    if (error) throw error;
     const all: Keyword[] = (data ?? []).map((r) => ({
       slug: r.slug, en: r.label_en, pt: r.label_pt, area: r.area, aliases: r.aliases ?? [], auto: r.source === "auto",
     }));
@@ -37,7 +35,14 @@ export function loadCatalog(): Promise<Catalog> {
     if (all.some((k) => k.auto)) areas.unshift(TRENDING_AREA);
     return { all, areas, byValue, haystack };
   })();
-  return cached;
+
+  cachedCatalogs.set(client, loading);
+  try {
+    return await loading;
+  } catch (error) {
+    cachedCatalogs.delete(client);
+    throw error;
+  }
 }
 
 /** O valor que vai para o banco: rótulo em inglês (serve de busca no arXiv e de texto para o embedding). */
@@ -78,8 +83,8 @@ function matchesIn(cat: Catalog, text: string): Keyword[] {
 }
 
 /** Itens curtidos, usados para sugerir palavras-chave. */
-export async function likedTexts(userId: string, limit = 120): Promise<string[]> {
-  const { data } = await supabase.from("liked_view").select("title, summary").eq("user_id", userId).order("liked_at", { ascending: false }).limit(limit);
+export async function likedTexts(client: SupabaseClient, userId: string, limit = 120): Promise<string[]> {
+  const { data } = await client.from("liked_view").select("title, summary").eq("user_id", userId).order("liked_at", { ascending: false }).limit(limit);
   return (data ?? []).map((r) => `${r.title}. ${r.summary ?? ""}`);
 }
 

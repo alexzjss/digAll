@@ -1,8 +1,8 @@
 ---
 version: 1
 slug: "web-app-page-tsx"
-primary_target: "web/app/page.tsx"
-related_targets: ["web/components/Card.tsx","web/components/Reel.tsx","web/app/curtidos/page.tsx","web/app/perfil/page.tsx"]
+primary_target: "apps/web/app/page.tsx"
+related_targets: ["apps/web/components/Card.tsx","apps/web/components/Reel.tsx","apps/web/app/curtidos/page.tsx","apps/web/app/perfil/page.tsx"]
 ---
 
 Scope: the feed (Hoje + category reels), plus Curtidos, Perfil and Login sharing its shell. Mode: Operate.

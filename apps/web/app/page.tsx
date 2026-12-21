@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { CATEGORIES, requireUser, supabase, type Item, type Kind, type Rating } from "@/lib/supabase";
+import { CATEGORIES, type Item, type Kind, type Rating } from "@digall/core";
+import { requireUser, supabase } from "@/lib/supabase";
 import { logEvent, openOriginal, saveRating, session } from "@/lib/signals";
 import Reel from "@/components/Reel";
 import Sheet from "@/components/Sheet";

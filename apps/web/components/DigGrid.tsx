@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import type { Item } from "@/lib/supabase";
+import type { Item } from "@digall/core";
 import { sourceLabel, youtubeId } from "@/lib/signals";
 import { digUrl } from "@/lib/social";
 

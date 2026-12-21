@@ -1,5 +1,5 @@
 {
-  "name": "digall-web",
+  "name": "@digall/web",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -7,6 +7,7 @@
     "start": "next start"
   },
   "dependencies": {
+    "@digall/core": "*",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.45.0",
     "framer-motion": "^14.14.0",

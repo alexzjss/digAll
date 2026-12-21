@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CATEGORIES, requireUser, supabase, type Item, type ItemKind } from "@/lib/supabase";
+import { CATEGORIES, type Item, type ItemKind } from "@digall/core";
+import { requireUser, supabase } from "@/lib/supabase";
 import { openOriginal, saveRating, sourceLabel } from "@/lib/signals";
 import { HeartIcon, KIND } from "@/components/icons";
 import { TileImage, tileImage, tileTitle } from "@/components/DigGrid";

@@ -1,5 +1,5 @@
 // Ícones desenhados em SVG: grade 24×24, traço 2, pontas arredondadas (mesmo desenho do canvas de ícones).
-import type { ItemKind } from "@/lib/supabase";
+import type { ItemKind } from "@digall/core";
 
 type P = { size?: number; filled?: boolean };
 const base = (size = 24) => ({

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Item, Rating } from "@/lib/supabase";
+import type { Item, Rating } from "@digall/core";
 import type { Badge } from "@/lib/social";
 import { logEvent } from "@/lib/signals";
 import Card from "./Card";

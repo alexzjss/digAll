@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { Item } from "@/lib/supabase";
+import type { Item } from "@digall/core";
 import { shortDate, sourceLabel } from "@/lib/signals";
 import { ExternalIcon, KIND, ShareIcon } from "./icons";
 

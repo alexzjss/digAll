@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { Item } from "@/lib/supabase";
+import type { Item } from "@digall/core";
 import { digUrl, myNetwork, myPin, pin, sendTo, shareLink, unpin, type Person } from "@/lib/social";
 import { norm } from "@/lib/keywords";
 import { Avatar } from "./People";

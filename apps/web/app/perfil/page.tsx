@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { CATEGORIES, requireUser, supabase, type Kind } from "@/lib/supabase";
+import { CATEGORIES, type Kind } from "@digall/core";
+import { requireUser, supabase } from "@/lib/supabase";
 import { disablePush, enablePush, pushStatus, type PushStatus } from "@/lib/push";
 import { KIND } from "@/components/icons";
 import KeywordPicker, { type Blocked } from "@/components/KeywordPicker";
