@@ -181,7 +181,11 @@ def run(conn, now: datetime | None = None) -> int:
              from public.events e
              join public.items i on i.id = e.item_id
             where i.embedding is not null and i.kind <> 'music'
-              and (e.kind in ('click', 'expand') or (e.kind = 'view' and (e.value >= 8 or e.value < 2)))"""
+              and (e.kind in ('click', 'expand') or (e.kind = 'view' and (e.value >= 8 or e.value < 2)))
+              and not exists (
+                select 1 from public.ratings r2
+                 where r2.user_id = e.user_id and r2.item_id = e.item_id and r2.rating = -1
+              )"""
     ).fetchall()
     profile_rows = conn.execute("select id, embedding from public.profiles").fetchall()
     profiles = {row[0]: db._np(row[1]) for row in profile_rows}
