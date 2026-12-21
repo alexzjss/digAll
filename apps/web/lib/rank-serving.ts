@@ -62,7 +62,7 @@ function meanVector(vectors: VectorValue[]): number[] | null {
 async function sessionItemVectors(client: SupabaseClient, itemIds: number[]): Promise<number[][]> {
   const ids = [...new Set(itemIds.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, 100);
   if (!ids.length) return [];
-  const { data, error } = await client.from("items").select("embedding").in("id", ids);
+  const { data, error } = await client.from("items").select("embedding").in("id", ids).neq("kind", "music");
   if (error) throw new Error(error.message);
   return (data ?? [])
     .map((row) => vectorFrom(row.embedding))
