@@ -209,3 +209,13 @@ def test_ltr_does_not_activate_with_insufficient_rows():
     assert not result.activate
     assert result.n_train == 80
     assert result.n_validation == 20
+
+
+def test_backfilled_story_older_than_48_hours_does_not_absorb_fresh_items():
+    now = datetime.now(timezone.utc)
+    items = [
+        StoryItem(1, "Antiga", "fonte-a", now - timedelta(hours=60), unit([1, 0, 0])),
+        StoryItem(2, "Nova", "fonte-b", now - timedelta(hours=1), unit([1, 0, 0])),
+    ]
+    assignments = cluster_items(items, [], now)
+    assert assignments[0][1] is not assignments[1][1]

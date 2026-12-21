@@ -56,6 +56,8 @@ def cluster_items(
         vector = _unit(item.embedding)
         matches: list[tuple[float, Story]] = []
         for story in active:
+            if story.last_seen <= now - STORY_LOOKBACK:
+                continue
             if (item.source, item.title) in story.member_titles:
                 continue
             similarity = float(_unit(story.centroid) @ vector)
