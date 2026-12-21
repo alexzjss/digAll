@@ -80,7 +80,9 @@ def arxiv_figure_image(paper_url: str, timeout: float = 8.0) -> str | None:
             response.close()
     parser = _FirstFigureImage()
     parser.feed(html)
-    image = https_image(urljoin(page_url, parser.source or ""))
+    if not parser.source:
+        return None
+    image = https_image(urljoin(page_url, parser.source))
     if image and urlparse(image).scheme == "https" and urlparse(image).netloc:
         return image
     return None

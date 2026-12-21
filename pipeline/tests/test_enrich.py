@@ -30,6 +30,13 @@ def test_arxiv_uses_the_first_image_inside_a_figure(monkeypatch):
     assert enrich.arxiv_figure_image("https://arxiv.org/abs/2401.01234v2") == "https://arxiv.org/figures/first.png"
 
 
+def test_arxiv_returns_none_when_the_page_has_no_figure_image(monkeypatch):
+    page = response(content_type="text/html", body=b"<html><body><p>No figure.</p></body></html>")
+    monkeypatch.setattr(enrich.requests, "get", Mock(return_value=page))
+
+    assert enrich.arxiv_figure_image("https://arxiv.org/abs/2401.01234") is None
+
+
 def test_youtube_prefers_max_resolution_thumbnail(monkeypatch):
     get = Mock(return_value=response())
     monkeypatch.setattr(enrich.requests, "get", get)
