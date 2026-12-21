@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect } from "expo-router";
 import { Image } from "expo-image";
 import { Page } from "@/components/ui";
 import { Icon } from "@/components/Icon";
@@ -18,27 +19,33 @@ export default function LikedScreen() {
   const [sharing, setSharing] = useState<FeedItem | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!userId) return;
-    let active = true;
-    Promise.resolve(
-      supabase
-        .from("liked_view")
-        .select("item_id, url, source, kind, title, summary, author, published_at, image_url, liked_at")
-        .eq("user_id", userId)
-        .order("liked_at", { ascending: false })
-        .limit(100),
-    )
-      .then(({ data }) => {
-        if (active) setItems((data ?? []).map((item) => ({ ...item, rating: 1 })) as FeedItem[]);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [userId]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) {
+        setLoading(false);
+        return;
+      }
+      let active = true;
+      setLoading(true);
+      Promise.resolve(
+        supabase
+          .from("liked_view")
+          .select("item_id, url, source, kind, title, summary, author, published_at, image_url, liked_at")
+          .eq("user_id", userId)
+          .order("liked_at", { ascending: false })
+          .limit(100),
+      )
+        .then(({ data }) => {
+          if (active) setItems((data ?? []).map((item) => ({ ...item, rating: 1 })) as FeedItem[]);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }, [userId]),
+  );
 
   async function unlike(item: FeedItem) {
     if (!userId) return;
