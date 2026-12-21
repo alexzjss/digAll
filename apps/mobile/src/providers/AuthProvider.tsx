@@ -50,7 +50,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
     if (registeredUser.current === userId) return;
     registeredUser.current = userId;
-    void registerExpoPushToken(userId);
+    void registerExpoPushToken();
   }, [userId]);
 
   return <AuthContext.Provider value={{ session, userId, loading }}>{children}</AuthContext.Provider>;
