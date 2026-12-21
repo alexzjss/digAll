@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { CATEGORIES, type Kind } from "@digall/core";
 import { requireUser, supabase } from "@/lib/supabase";
 import { disablePush, enablePush, pushStatus, type PushStatus } from "@/lib/push";
@@ -145,6 +146,7 @@ export default function Perfil() {
         </div>
       )}
       <p className="lede">O que você escreve aqui guia as recomendações desde o primeiro dia. Depois, cada gostei e passo refina o resto.</p>
+      <Link href="/algoritmo" className="btn small">Seu algoritmo</Link>
 
       {uid && <SocialSettings uid={uid} />}
 

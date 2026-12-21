@@ -16,6 +16,9 @@ export type Item = {
   image_url: string | null;
   explore?: boolean;
   rating?: Rating;
+  reason?: string;
+  policy?: "exploit" | "thompson" | "trending" | "developing" | "social" | "fresh";
+  story_n_sources?: number;
   pin?: { handle: string; name: string | null; avatar: string | null; note: string };
 };
 

@@ -41,7 +41,7 @@ jobs:
             echo "::error::O segredo DATABASE_URL não está definido. Crie em Settings > Secrets and variables > Actions > New repository secret (connection string do Supabase, Session pooler)."
             exit 1
           fi
-      - name: Coletar, aprender e montar digests
+      - name: Coletar conteúdo e atualizar o ranking
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # opcionais: notificação diária (Web Push). Sem a chave, o envio é pulado.

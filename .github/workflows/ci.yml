@@ -17,6 +17,7 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit -p apps/web
       - run: npx tsc --noEmit -p packages/core
+      - run: npm test -w packages/core
       - run: npm run build -w apps/web
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co

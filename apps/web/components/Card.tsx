@@ -74,11 +74,15 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen, onS
   const social = <SocialTag item={item} badge={badge} />;
   const date = item.kind !== "book" && item.kind !== "music" ? shortDate(item.published_at) : "";
   const meta = (
-    <p className="meta">
-      <span className="meta-source">{item.kind === "video" && item.author ? item.author : sourceLabel(item)}</span>
-      {date && <><span aria-hidden="true">·</span><time className={isOld(item) ? "old" : ""}>{date}</time></>}
-      {item.explore && <span className="sticker" title="Fora do seu padrão: ajuda o modelo a descobrir novos gostos">descoberta</span>}
-    </p>
+    <>
+      {item.reason && <p className="reason">{item.reason}</p>}
+      <p className="meta">
+        <span className="meta-source">{item.kind === "video" && item.author ? item.author : sourceLabel(item)}</span>
+        {date && <><span aria-hidden="true">·</span><time className={isOld(item) ? "old" : ""}>{date}</time></>}
+        {item.policy === "developing" && <span className="sticker">{item.story_n_sources ?? 1} fontes</span>}
+        {item.explore && <span className="sticker" title="Fora do seu padrão: ajuda o modelo a descobrir novos gostos">descoberta</span>}
+      </p>
+    </>
   );
 
   return (
@@ -275,6 +279,7 @@ function BookBody({ item, social }: { item: Item; social: React.ReactNode }) {
       <blockquote className={`quote quote-${size}`}>
         <p>“{text}”</p>
       </blockquote>
+      {item.reason && <p className="reason">{item.reason}</p>}
       <footer className="book-meta">
         {item.image_url && coverOk && (
           // eslint-disable-next-line @next/next/no-img-element

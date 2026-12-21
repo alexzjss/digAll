@@ -2,6 +2,7 @@
 torch
 sentence-transformers>=3.0
 scikit-learn>=1.4
+lightgbm
 numpy>=1.26
 feedparser>=6.0
 requests>=2.31

@@ -78,6 +78,20 @@ def upsert_trending_keywords(conn, phrases: list[str], keep_days: int = 14) -> i
     return n
 
 
+def keywords_missing_embedding(conn):
+    return conn.execute(
+        "select slug, label_pt, label_en from public.keywords where embedding is null order by slug"
+    ).fetchall()
+
+
+def set_keyword_embeddings(conn, slugs, vectors):
+    with conn.cursor() as cur:
+        cur.executemany(
+            "update public.keywords set embedding=%s where slug=%s",
+            list(zip(vectors, slugs)),
+        )
+
+
 # ---------- itens ----------
 def upsert_items(conn, items: list[Item]) -> int:
     """Insere itens novos; para itens já existentes só completa a imagem se ainda não havia."""
@@ -108,6 +122,20 @@ def recent_items_missing_image(conn, days: int = 3, limit: int = 250):
 
 def set_item_image(conn, item_id, image_url):
     conn.execute("update items set image_url=%s where id=%s", (image_url, item_id))
+    conn.execute(
+        """update public.stories s
+              set rep_item_id=i.id, title=i.title
+             from public.items i
+            where i.id=%s
+              and i.story_id=s.id
+              and not exists (
+                select 1 from public.items rep
+                 where rep.id=s.rep_item_id
+                   and rep.image_url is not null
+                   and rep.fetched_at >= i.fetched_at
+              )""",
+        (item_id,),
+    )
 
 
 def items_missing_embedding(conn):
@@ -352,5 +380,9 @@ def music_pool(conn, uid, days: int):
 
 def append_feed(conn, uid, day, rows):
     """Acrescenta faixas ao fim do digest de hoje. rows: [(item_id, score, explore)]"""
-    start = conn.execute("select coalesce(max(position), -1) + 1 from feed where user_id=%s and day=%s", (uid, day)).fetchone()[0]
+    start = conn.execute(
+        """select greatest(coalesce(max(position), -1) + 1, 4)
+             from feed where user_id=%s and day=%s""",
+        (uid, day),
+    ).fetchone()[0]
     write_feed(conn, uid, day, [(i, start + k, s, e) for k, (i, s, e) in enumerate(rows)])

@@ -161,6 +161,7 @@ h1, h2, h3 { text-wrap: balance; }
   display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
 }
 .byline { font-size: 14px; font-weight: 600; opacity: 0.8; }
+.reason { margin: 0; font-size: 12px; line-height: 1.25; font-weight: 700; opacity: 0.82; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; }
 .meta time.old { opacity: 0.7; }
 .sticker {
@@ -189,6 +190,7 @@ h1, h2, h3 { text-wrap: balance; }
 }
 .caption .summary { -webkit-line-clamp: 3; color: var(--paper); padding-left: 2px; }
 .caption .meta { color: var(--paper-2); padding-left: 2px; }
+.caption .reason { color: var(--paper-2); padding-left: 2px; }
 
 /* vídeo: o quadro 16:9 no meio do cartaz rosa */
 .video-body { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 22px; padding: 18px 0 0; }
@@ -415,6 +417,17 @@ form { display: flex; flex-direction: column; }
 .group legend { padding: 0; font-weight: 900; font-stretch: 62%; font-size: 32px; line-height: 1; margin-bottom: 6px; }
 .hint { color: var(--paper-2); font-size: 15px; }
 .group .btn { align-self: flex-start; margin-top: 4px; }
+.algo-stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.algo-stages li { display: grid; gap: 3px; }
+.algo-stages span, .algo-list small { color: var(--paper-2); font-size: 14px; }
+.algo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.algo-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.algo-list small { display: block; }
+.algo-interest { display: grid; gap: 5px; width: 100%; }
+.algo-interest-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.algo-bar { height: 4px; overflow: hidden; border-radius: 999px; background: var(--ink-2); }
+.algo-bar span { display: block; height: 100%; background: var(--accent); }
+.algo-subtitle { font-size: 18px; font-weight: 800; margin: 12px 0 0; }
 .toggles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .toggle {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 60px; padding: 0 16px;

@@ -4,6 +4,9 @@ import { baseUrl, safeNext, supabaseAnon } from "@/lib/supabase";
 
 // Renova a sessão (cookies) e barra quem não está logado antes de qualquer página carregar.
 export async function middleware(req: NextRequest) {
+  if (req.nextUrl.pathname === "/api/feed" || req.nextUrl.pathname === "/api/today") {
+    return NextResponse.next();
+  }
   let res = NextResponse.next({ request: req });
   const supabase = createServerClient(baseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL), supabaseAnon(), {
     cookies: {

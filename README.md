@@ -8,7 +8,7 @@ Todo dia chega um **digest** com 1 item de cada categoria e de 0 a 3 músicas. D
 
 ## O que o MVP faz
 
-- **Digest diário**: 1 item por categoria, gerado todo dia de manhã (06:17, horário de Brasília).
+- **Digest diário**: 1 item por categoria e até 3 músicas, montado ao abrir no horário de Brasília.
 - **Feed por categoria**: abas com cards em tela cheia, que carregam mais itens ao rolar.
 - **Reação com um gesto**: gostei (→ ou ♥), não curti (← ou ✕), desfazer em 4 s.
 - **Curtidos**: tudo que você curtiu, em um só lugar.
@@ -34,24 +34,20 @@ Capturas de tela em celular (390 × 844), com **dados simulados**: usuária fict
 
 ```
 GitHub Actions (todo dia)
-  └─ coleta arXiv, RSS, YouTube, Reddit, Gutenberg
-  └─ gera embeddings e calcula o interesse de cada pessoa
-  └─ monta o digest e envia a notificação
+  └─ coleta conteúdo, gera embeddings, tópicos e histórias
+  └─ atualiza interesses, bandits e treina o modelo quando há dados suficientes
             │
             ▼
 Supabase (Postgres + pgvector, com RLS)
-  └─ next_items(): ranqueia o feed no próprio banco
+  └─ rank_candidates(): recupera candidatos para cada página
             │
             ▼
-Web app Next.js na Vercel (PWA)
+Web app Next.js na Vercel (PWA) ou cliente Expo
+  └─ pontua com LightGBM e reordena com Thompson + MMR
+  └─ grava impressões e motivos; as reações alimentam o próximo treino
 ```
 
-Cada reação (♥, ✕, clique, tempo de tela) atualiza o vetor de interesse. O ranking combina:
-
-- o questionário inicial e as notas do perfil;
-- a média do que você curtiu e rejeitou, por categoria;
-- uma classificação simples quando há avaliações suficientes;
-- cerca de 20% de descoberta, para não virar bolha.
+O Rank v2 tem três etapas: recuperação de candidatos no Postgres, pontuação de engajamento no LightGBM e reordenação em TypeScript com Thompson sampling e diversidade MMR. As avaliações e eventos ficam registrados como impressões para o pipeline diário treinar e ativar modelos somente quando superam o baseline.
 
 ## Como rodar localmente
 
@@ -90,7 +86,7 @@ Edite `pipeline/sources.yaml`: categorias do arXiv, feeds RSS, canais do YouTube
 |---|---|
 | `apps/web/` | App Next.js (páginas, componentes, PWA) |
 | `packages/core/` | Tipos, helpers puros e acesso a dados compartilhados |
-| `pipeline/` | Coleta, embeddings, ranking e envio do digest (Python) |
+| `pipeline/` | Coleta, embeddings, interesses, bandits e treino do ranking (Python) |
 | `pipeline/sources.yaml` | Fontes de conteúdo |
 | `.github/workflows/` | CI e job diário |
 | `PRODUCT.md`, `DESIGN.md` | Produto e linguagem visual |

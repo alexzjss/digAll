@@ -1,13 +1,7 @@
 """Job diário do digAll (roda no GitHub Actions).
 
-  1. Re-vetoriza perfis que mudaram (questionário/notas).
-  2. Gera buscas personalizadas por palavra-chave (sem LLM) a partir de perfis + 👍 recentes.
-  3. Coleta arXiv + RSS + YouTube + Reddit + livros (Gutenberg e citações) para o pool compartilhado.
-  4. Vetoriza os itens novos.
-  5. Para cada pessoa: recalcula os vetores de interesse (geral e por categoria, usados pelo feed
-     infinito no Postgres) e grava o digest de hoje: 1 item por categoria ligada.
-  5b. Acrescenta 1–3 músicas (Spotify) ao digest de cada pessoa que não as desligou (digall/music.py).
-  6. Completa imagens, limpa itens antigos e envia a notificação 'seu digest chegou'.
+  perfis → coleta → embeddings → keywords/tópicos/histórias → interesses/bandits/LTR
+  → músicas → imagens → limpeza → push (o digest textual é criado em /api/today).
 
 Uso:  python -m digall.run_daily [--force] [--skip-fetch]
 """
@@ -23,10 +17,9 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import yaml
 
-from digall import db, enrich, music, push, rank
+from digall import arms, db, enrich, interests, ltr, music, push, stories, topics
 from digall.embed import embed, text_vector
 from digall.keywords import keyphrases
-from digall.models import CATEGORIES
 from digall.sources import arxiv, books, feeds
 
 log = logging.getLogger("digall")
@@ -59,9 +52,19 @@ def embed_pending(conn) -> int:
     return len(missing)
 
 
+def embed_keyword_catalog(conn) -> int:
+    missing = db.keywords_missing_embedding(conn)
+    for start in range(0, len(missing), 256):
+        batch = missing[start : start + 256]
+        vectors = embed([f"{pt} / {en}" for _, pt, en in batch])
+        db.set_keyword_embeddings(conn, [row[0] for row in batch], list(vectors))
+        conn.commit()
+    return len(missing)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--force", action="store_true", help="refaz o digest de hoje mesmo se já existir")
+    ap.add_argument("--force", action="store_true", help="compatibilidade com o workflow diário")
     ap.add_argument("--skip-fetch", action="store_true", help="não coleta fontes, só ranqueia")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -79,62 +82,45 @@ def main() -> None:
 
         user_rows = db.users(conn)
 
-        # 2–4) coleta + embeddings
+        # 2) coleta
         if not args.skip_fetch:
             queries = build_queries(conn, user_rows)
             log.info("buscas de hoje: %s", queries)
             items = feeds.fetch_all(cfg) + arxiv.fetch(cfg, queries) + books.fetch(cfg)
             log.info("novos itens: %d", db.upsert_items(conn, items))
             conn.commit()
+
+        # 3) embeddings de itens
         log.info("itens vetorizados: %d", embed_pending(conn))
 
-        # 4b) temas "Em alta" para o seletor de palavras-chave (extraídos dos itens recentes, sem LLM)
+        # 4) embeddings do catálogo de palavras-chave
         trending = keyphrases(db.recent_item_texts(conn), embed, top_n=30)
         log.info("temas em alta: %d", db.upsert_trending_keywords(conn, trending))
         conn.commit()
+        log.info("palavras-chave vetorizadas: %d", embed_keyword_catalog(conn))
 
-        # 5) vetores de interesse + digest por pessoa
-        new_digests: set[str] = set()
-        for uid, _, categories in user_rows:
-            categories = [c for c in CATEGORIES if c in (categories or CATEGORIES)]
-            u = db.user_state(conn, uid, categories)
-            rate = rank.explore_rate(u.explore_stats)
-            general = rank.interest_vector(u)
-            vectors = {"all": general} | {k: rank.category_vector(u, k, general) for k in CATEGORIES}
-            db.write_user_vectors(conn, uid, vectors, rate)
-            conn.commit()
+        # 5–6) tópicos e histórias
+        log.info("itens com tópico: %d", topics.run(conn))
+        conn.commit()
+        log.info("itens agrupados em histórias: %d", stories.run(conn))
+        conn.commit()
 
-            exists = conn.execute("select 1 from feed where user_id=%s and day=%s limit 1", (uid, today)).fetchone()
-            if exists and not args.force:
-                continue
-            if exists:
-                conn.execute(
-                    """delete from feed f where f.user_id=%s and f.day=%s and not exists
-                       (select 1 from ratings r where r.user_id=f.user_id and r.item_id=f.item_id)""",
-                    (uid, today),
-                )
-            ids, kinds, X = db.candidates(conn, uid, limits.get("candidate_days", 7))
-            if not ids:
-                log.warning("sem candidatos para %s", uid)
-                continue
-            scores = rank.social_boost(rank.score(u, X, kinds, rng), ids, db.followee_likes(conn, uid))
-            picks = rank.daily_digest(scores, kinds, categories, rate, rng)
-            db.write_feed(conn, uid, today, [(ids[i], pos, s, e) for pos, (i, s, e) in enumerate(picks)])
-            conn.commit()
-            new_digests.add(str(uid))
-            log.info(
-                "digest %s: %s (exploração %.0f%%, 👍%d 👎%d)",
-                uid, [kinds[i] for i, _, _ in picks], rate * 100, len(u.liked), len(u.disliked),
-            )
+        # 7–9) interesses, bandits e aprendizado
+        log.info("slots de interesse atualizados: %d", interests.run(conn))
+        conn.commit()
+        log.info("arms globais atualizados: %d", arms.run(conn))
+        conn.commit()
+        log.info("LTR: %s", ltr.run(conn))
+        conn.commit()
 
-        # 5b) músicas: 1–3 faixas por pessoa, depois dos itens das categorias. Uma falha aqui nunca derruba o digest.
+        # 10) músicas; a rota /api/today cria o restante do digest sob demanda.
         try:
             log.info("pessoas com músicas novas: %d", music.run(conn, cfg.get("music", {}), today, rng, lambda: embed_pending(conn)))
         except Exception:
             conn.rollback()
-            log.exception("etapa de músicas falhou; digests seguem sem elas")
+            log.exception("etapa de músicas falhou")
 
-        # 6a) imagens: completa og:image das notícias recentes (em paralelo: são requisições lentas)
+        # 11) imagens
         todo = db.recent_items_missing_image(conn)
         with ThreadPoolExecutor(max_workers=16) as pool:
             found = list(pool.map(lambda r: (r[0], enrich.og_image(r[1])), todo))
@@ -147,11 +133,15 @@ def main() -> None:
         log.info("limpeza: %d itens antigos removidos", db.cleanup(conn, limits.get("keep_days", 60)))
         conn.commit()
 
-        # 6b) notificação para quem ganhou digest novo
-        titles = db.digest_titles(conn, today)
+        # 13) push: o digest textual nasce sob demanda; a notificação abre a porta para /api/today.
+        subscriptions = db.push_subscriptions(conn)
         social = db.social_summary(conn)
-        payloads = {uid: push.message(titles.get(uid, []), social.get(uid)) for uid in new_digests}
-        db.delete_push_subscriptions(conn, push.send_all(db.push_subscriptions(conn), payloads))
+        payloads = {
+            str(uid): push.message([], social.get(str(uid)))
+            for _, uid, _, _, _ in subscriptions
+        }
+        expired = push.send_all(subscriptions, payloads)
+        db.delete_push_subscriptions(conn, expired)
         conn.commit()
 
 

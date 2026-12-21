@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { CATEGORIES, type Item, type Kind, type Rating } from "@digall/core";
+import { CATEGORIES, fetchFeedPage, fetchToday, type FeedItem, type Item, type Kind, type Rating } from "@digall/core";
 import { requireUser, supabase } from "@/lib/supabase";
 import { logEvent, openOriginal, saveRating, session } from "@/lib/signals";
 import Reel from "@/components/Reel";
@@ -13,7 +13,7 @@ import { KIND, UndoIcon } from "@/components/icons";
 import { ONBOARDED_KEY, labelOf, loadCatalog, norm, type Catalog } from "@/lib/keywords";
 
 type Tab = "today" | Kind;
-type FeedState = { items: Item[]; loading: boolean; done: boolean; error: boolean };
+type FeedState = { items: FeedItem[]; loading: boolean; done: boolean; error: boolean };
 const EMPTY: FeedState = { items: [], loading: false, done: false, error: false };
 const PAGE = 8;
 
@@ -23,7 +23,7 @@ export default function Home() {
   const [needsProfile, setNeedsProfile] = useState(false);
   const [tab, setTab] = useState<Tab>("today");
   const [visited, setVisited] = useState<Set<Tab>>(new Set(["today"]));
-  const [digest, setDigest] = useState<Item[] | null>(null);
+  const [digest, setDigest] = useState<FeedItem[] | null>(null);
   const [feeds, setFeeds] = useState<Record<Kind, FeedState>>({ news: EMPTY, paper: EMPTY, video: EMPTY, book: EMPTY });
   const [ratings, setRatings] = useState<Record<number, Rating>>({});
   const [sheet, setSheet] = useState<Item | null>(null);
@@ -36,7 +36,7 @@ export default function Home() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const feedsRef = useRef(feeds);
   feedsRef.current = feeds;
-  const digestRef = useRef<Item[]>([]);
+  const digestRef = useRef<FeedItem[]>([]);
 
   // --- sessão, perfil e digest do dia ---
   useEffect(() => {
@@ -58,11 +58,19 @@ export default function Home() {
       const saved = localStorage.getItem("digall.tab") as Tab | null;
       if (saved && (saved === "today" || cats.includes(saved))) selectTab(saved);
 
-      const { data: last } = await supabase.from("feed").select("day").eq("user_id", uid).order("day", { ascending: false }).limit(1);
-      const day = last?.[0]?.day;
-      if (!day) return setDigest([]);
-      const { data } = await supabase.from("feed_view").select("*").eq("user_id", uid).eq("day", day).order("position");
-      const items = (data as Item[]) ?? [];
+      let items: FeedItem[];
+      try {
+        items = await fetchToday("", null);
+      } catch {
+        const { data: last } = await supabase.from("feed").select("day").eq("user_id", uid).order("day", { ascending: false }).limit(1);
+        const day = last?.[0]?.day;
+        if (!day) {
+          setDigest([]);
+          return;
+        }
+        const { data } = await supabase.from("feed_view").select("*").eq("user_id", uid).eq("day", day).order("position");
+        items = (data as FeedItem[]) ?? [];
+      }
       digestRef.current = items;
       setDigest(items);
       addBadges(items);
@@ -91,18 +99,30 @@ export default function Home() {
     setFeeds((f) => ({ ...f, [kind]: { ...f[kind], loading: true, error: false } }));
     const exclude = [...cur.items, ...digestRef.current].map((i) => i.item_id);
     // em paralelo: a página ranqueada e, no máximo, 1 pin de quem você segue (≈ 1 a cada 9 cards)
-    const [{ data, error }, pins] = await Promise.all([
-      supabase.rpc("next_items", {
+    const rankedRequest = fetchFeedPage("", null, {
+      kind,
+      exclude,
+      session_likes: [...session.likes],
+      session_dislikes: [...session.dislikes],
+    });
+    const pinsRequest = feedPins(kind, exclude, 1);
+    let page: FeedItem[] = [];
+    let error = false;
+    try {
+      page = await rankedRequest;
+    } catch {
+      const fallback = await supabase.rpc("next_items", {
         p_kind: kind,
         p_limit: PAGE,
         p_exclude: exclude,
         p_likes: [...session.likes],
         p_dislikes: [...session.dislikes],
-      }),
-      feedPins(kind, exclude, 1),
-    ]);
+      });
+      page = (fallback.data as FeedItem[]) ?? [];
+      error = !!fallback.error;
+    }
+    const pins = await pinsRequest.catch(() => []);
     inflight.current.delete(kind);
-    let page = (data as Item[]) ?? [];
     for (const p of pins) {
       const at = page.findIndex((i) => i.item_id === p.item_id);
       if (at >= 0) page[at] = { ...page[at], pin: p.pin }; // o ranking já trouxe: só ganha a etiqueta
