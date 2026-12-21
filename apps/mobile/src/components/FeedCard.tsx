@@ -71,6 +71,9 @@ export function FeedCard(props: FeedCardProps) {
       : kind === "music" && mediaId
         ? `https://open.spotify.com/embed/track/${mediaId}?utm_source=generator`
         : null;
+  const mediaHtml = mediaUrl
+    ? `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{width:100%;height:100%;margin:0;padding:0;overflow:hidden;background:#000}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><iframe src="${mediaUrl}" allow="autoplay; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></body></html>`
+    : "";
   const badges = useMemo(() => feedBadges(item), [item]);
   const likeCount = Math.max(
     0,
@@ -201,7 +204,7 @@ export function FeedCard(props: FeedCardProps) {
                   allowsFullscreenVideo
                   javaScriptEnabled
                   mediaPlaybackRequiresUserAction={false}
-                  source={{ uri: mediaUrl }}
+                  source={{ html: mediaHtml, baseUrl: "https://www.digall.app" }}
                   style={styles.webview}
                 />
               )}
