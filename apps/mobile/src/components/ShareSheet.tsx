@@ -28,6 +28,13 @@ export function ShareSheet({
   const selectedPeople = useMemo(() => new Set(selected), [selected]);
 
   useEffect(() => {
+    setSelected([]);
+    setNote("");
+    setQuery("");
+    setMessage("");
+  }, [item?.item_id, visible]);
+
+  useEffect(() => {
     if (!visible) return;
     let active = true;
     const timer = setTimeout(() => {
