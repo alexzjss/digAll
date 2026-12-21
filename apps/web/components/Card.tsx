@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform, animate, type MotionValue, type PanInfo } from "framer-motion";
 import { feedBadges, readerProof, type Item, type Rating } from "@digall/core";
 import { isOld, shortDate, sourceLabel, spotifyTrackId, youtubeId } from "@/lib/signals";
@@ -20,13 +20,14 @@ type Props = {
   onRead: () => void;
   onOpen: () => void;
   onShare: () => void;
+  onPlayerOpenChange?: (itemId: number, open: boolean) => void;
   onReveal?: () => void;
   /** Quem você segue e curtiu este dig (selo social). */
   badge?: Badge;
 };
 
 /** Item visual em tela cheia com gestos de avaliação e ações acessíveis. */
-export default function Card({ item, rating, active, onRate, onRead, onOpen, onShare, onReveal, badge }: Props) {
+export default function Card({ item, rating, active, onRate, onRead, onOpen, onShare, onPlayerOpenChange, onReveal, badge }: Props) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-300, 0, 300], [-6, 0, 6]);
   const like = useTransform(x, [24, SWIPE_PX], [0, 1], { clamp: true });
@@ -108,11 +109,11 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen, onS
       >
         <div className={`card-scene ${item.surprise && !revealed ? "card-scene-blurred" : ""}`} aria-hidden={item.surprise && !revealed}>
           {item.kind === "video" ? (
-            <VideoBody item={item} active={active} meta={meta} social={social} />
+            <VideoBody item={item} active={active} meta={meta} social={social} onPlayerOpenChange={onPlayerOpenChange} />
           ) : item.kind === "book" ? (
             <BookBody item={item} active={active} meta={meta} social={social} />
           ) : item.kind === "music" ? (
-            <MusicBody item={item} active={active} />
+            <MusicBody item={item} active={active} onPlayerOpenChange={onPlayerOpenChange} />
           ) : photo ? (
             <div className="photo-body">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -272,7 +273,13 @@ function Burst({ x, y }: { x: number; y: number }) {
 }
 
 /** O vídeo ocupa a tela; tocar carrega o player youtube-nocookie. Sai da tela = para. */
-function VideoBody({ item, active, meta, social }: { item: Item; active: boolean; meta: React.ReactNode; social: React.ReactNode }) {
+function VideoBody({ item, active, meta, social, onPlayerOpenChange }: {
+  item: Item;
+  active: boolean;
+  meta: React.ReactNode;
+  social: React.ReactNode;
+  onPlayerOpenChange?: (itemId: number, open: boolean) => void;
+}) {
   const [playing, setPlaying] = useState(false);
   const [thumbStage, setThumbStage] = useState(item.image_url ? 0 : 1);
   const id = youtubeId(item.url);
@@ -282,6 +289,9 @@ function VideoBody({ item, active, meta, social }: { item: Item; active: boolean
       ? item.image_url
       : `https://i.ytimg.com/vi/${id}/${thumbStage === 1 ? "maxresdefault" : "hqdefault"}.jpg`;
   const show = playing && active && id;
+  useEffect(() => {
+    onPlayerOpenChange?.(item.item_id, Boolean(show));
+  }, [item.item_id, onPlayerOpenChange, show]);
   return (
     <div className="video-body">
       {social}
@@ -343,13 +353,20 @@ function BookBody({ item, active, meta, social }: { item: Item; active: boolean;
  * vídeo): quem está logado no Spotify com Premium neste navegador ouve a faixa inteira; os demais, um trecho de 30 s.
  * Sai da tela = descarrega o player e a música para.
  */
-function MusicBody({ item, active }: { item: Item; active: boolean }) {
+function MusicBody({ item, active, onPlayerOpenChange }: {
+  item: Item;
+  active: boolean;
+  onPlayerOpenChange?: (itemId: number, open: boolean) => void;
+}) {
   const [playing, setPlaying] = useState(false);
   const [coverOk, setCoverOk] = useState(true);
   const id = spotifyTrackId(item.url);
   const year = item.published_at ? new Date(item.published_at).getFullYear() : null;
   const album = (item.summary ?? "").split("Álbum:")[1]?.replace(/\s*\(\d{4}\)\s*$/, "").trim(); // o ano já vem de published_at
   const show = playing && active && id;
+  useEffect(() => {
+    onPlayerOpenChange?.(item.item_id, Boolean(show));
+  }, [item.item_id, onPlayerOpenChange, show]);
   return (
     <div className="music-body">
       {show ? (

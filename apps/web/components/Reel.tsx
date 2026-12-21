@@ -18,6 +18,7 @@ type Props = {
   onRead: (item: Item) => void;
   onOpen: (item: Item) => void;
   onShare: (item: Item) => void;
+  onPlayerOpenChange?: (itemId: number, open: boolean) => void;
   onReveal?: () => void;
   badges?: Record<number, Badge>;
   onNearEnd?: () => void;
@@ -28,7 +29,7 @@ type Props = {
  * Registra quanto tempo cada card ficou na tela (`view`), sinal fraco para o modelo.
  * Teclado: ↑/↓ ou K/J navegam, → ou L = gostei, ← ou H = passo, Enter = ler, O = abrir, S = compartilhar.
  */
-export default function Reel({ userId, items, ratings, visible, keyboard, initialIndex = 0, onActive, footer, onRate, onRead, onOpen, onShare, onReveal, badges, onNearEnd }: Props) {
+export default function Reel({ userId, items, ratings, visible, keyboard, initialIndex = 0, onActive, footer, onRate, onRead, onOpen, onShare, onPlayerOpenChange, onReveal, badges, onNearEnd }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const seen = useRef<{ id: number; t: number } | null>(null);
@@ -136,6 +137,7 @@ export default function Reel({ userId, items, ratings, visible, keyboard, initia
               onRead={() => onRead(it)}
               onOpen={() => onOpen(it)}
               onShare={() => onShare(it)}
+              onPlayerOpenChange={onPlayerOpenChange}
               onReveal={onReveal}
               badge={badges?.[it.item_id]}
             />

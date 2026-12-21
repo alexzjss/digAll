@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FeedItem, Item, Rating } from "@digall/core";
 import type { Badge } from "@/lib/social";
 import { BackIcon } from "./icons";
@@ -45,8 +45,19 @@ export default function StoryViewer({
   const root = useRef<HTMLElement>(null);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const [paused, setPaused] = useState(false);
+  const [openPlayers, setOpenPlayers] = useState<Set<number>>(() => new Set());
   const [reducedMotion, setReducedMotion] = useState(false);
-  const isPaused = paused || pauseAutoplay;
+  const onPlayerOpenChange = useCallback((itemId: number, open: boolean) => {
+    setOpenPlayers((current) => {
+      if (current.has(itemId) === open) return current;
+      const next = new Set(current);
+      if (open) next.add(itemId);
+      else next.delete(itemId);
+      return next;
+    });
+  }, []);
+  const playerOpen = items[active] ? openPlayers.has(items[active].item_id) : false;
+  const isPaused = paused || pauseAutoplay || playerOpen;
 
   useEffect(() => root.current?.focus(), []);
 
@@ -151,6 +162,7 @@ export default function StoryViewer({
         onRead={onRead}
         onOpen={onOpen}
         onShare={onShare}
+        onPlayerOpenChange={onPlayerOpenChange}
         badges={badges}
       />
       <CompletionConfetti active={completed} />
