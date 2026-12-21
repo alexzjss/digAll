@@ -127,6 +127,46 @@ def test_ltr_derives_all_outcome_labels_and_weights():
     assert ltr.derive_label([outcome("click", 1, 1), outcome("rating", -1, 2)]) == (1, 0.4, "click")
 
 
+def test_ltr_keeps_only_the_first_impression_per_user_item_before_labeling():
+    now = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    impressions = [
+        (2, "user-a", 41, now, np.full(24, 2, dtype=np.float32)),
+        (1, "user-a", 41, now, np.full(24, 1, dtype=np.float32)),
+        (3, "user-a", 41, now + timedelta(minutes=1), np.full(24, 3, dtype=np.float32)),
+        (4, "user-b", 41, now + timedelta(minutes=2), np.full(24, 4, dtype=np.float32)),
+    ]
+    feedback = [
+        (1, now + timedelta(seconds=10), "rating", 1),
+        (2, now + timedelta(seconds=20), "rating", -1),
+        (3, now + timedelta(minutes=1, seconds=10), "rating", -1),
+        (4, now + timedelta(minutes=2, seconds=10), "rating", -1),
+    ]
+
+    class Result:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def fetchall(self):
+            return self.rows
+
+    class Connection:
+        def execute(self, query, params):
+            if "select id, user_id, item_id, served_at, features" in query:
+                return Result(impressions)
+            assert params[0] == [1, 4]
+            assert params[2] == [1, 4]
+            return Result(feedback)
+
+    rows = ltr._labeled_rows(Connection(), now + timedelta(days=1))
+
+    assert len(rows) == 2
+    assert [(row[0], row[1], row[2], row[4]) for row in rows] == [
+        ("user-a", 41, now, 1),
+        ("user-b", 41, now + timedelta(minutes=2), 0),
+    ]
+    assert np.all(rows[0][3] == 1)
+
+
 def test_ltr_lightgbm_beats_linear_baseline_on_synthetic_preference():
     rng = np.random.default_rng(22)
     names = [

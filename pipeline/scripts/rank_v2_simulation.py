@@ -1,33 +1,64 @@
 #!/usr/bin/env python3
-"""Exercise Rank v2 locally with a synthetic topic preference and real API impressions.
-
-Requires a running local Supabase and Next app, plus SUPABASE_ANON_KEY,
-SUPABASE_SERVICE_ROLE_KEY, and DATABASE_URL in the environment.
-"""
+"""Run a local-only, multi-user Rank v2 simulation against the running app."""
 from __future__ import annotations
 
+import argparse
 import json
+import math
 import os
 import secrets
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from digall import db, interests, ltr  # noqa: E402
-
-
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "http://127.0.0.1:54321").rstrip("/")
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 NEXT_APP_URL = os.environ.get("NEXT_APP_URL", "http://127.0.0.1:3000").rstrip("/")
 ANON_KEY = os.environ.get("SUPABASE_ANON_KEY") or os.environ.get("NEXT_PUBLIC_SUPABASE_ANON_KEY", "")
 SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
-PAGE_COUNT = int(os.environ.get("RANK_V2_SIMULATION_PAGES", "100"))
+OUTPUT_PATH = Path("/home/ubuntu/artifacts/pr2/simulation.json")
+SEED = 20261221
+ROUNDS = int(os.environ.get("RANK_V2_SIMULATION_ROUNDS", "3"))
+ITEMS_PER_USER_PER_ROUND = int(os.environ.get("RANK_V2_SIMULATION_ITEMS_PER_ROUND", "64"))
+PAGE_SIZE = 8
+KINDS_PER_TOPIC = {"news": 50, "paper": 17, "video": 17, "book": 16}
+POLICIES = ("exploit", "thompson", "trending", "developing", "social", "fresh")
+TOPIC_WEIGHTS = (
+    (0.42, 0.24, 0.10, 0.08, 0.06, 0.04, 0.03, 0.03),
+    (0.03, 0.06, 0.42, 0.24, 0.10, 0.06, 0.05, 0.04),
+    (0.04, 0.06, 0.08, 0.07, 0.10, 0.25, 0.36, 0.04),
+)
+SOURCE_BIAS_INDEXES = (0, 4, 8)
+USER_NAMES = ("Lia", "Caio", "Bia")
+ALLOWED_HOSTS = {"localhost", "127.0.0.1"}
+
+
+def require_local_targets() -> None:
+    for name, value in (
+        ("SUPABASE_URL", SUPABASE_URL),
+        ("DATABASE_URL", DATABASE_URL),
+        ("NEXT_APP_URL", NEXT_APP_URL),
+    ):
+        parsed = urllib.parse.urlsplit(value)
+        if parsed.hostname not in ALLOWED_HOSTS:
+            raise RuntimeError(
+                f"{name} must point to localhost or 127.0.0.1; refusing to use a non-local service."
+            )
+    if not ANON_KEY or not SERVICE_KEY:
+        raise RuntimeError("Set the local SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY.")
+
+
+def load_pipeline_modules() -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    global arms, db, interests, ltr
+    from digall import arms, db, interests, ltr
 
 
 def request_json(method: str, url: str, body=None, headers=None):
@@ -42,7 +73,9 @@ def request_json(method: str, url: str, body=None, headers=None):
             raw = response.read()
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")[:500]
-        raise RuntimeError(f"{method} {urllib.parse.urlsplit(url).path} returned {error.code}: {detail}") from error
+        raise RuntimeError(
+            f"{method} {urllib.parse.urlsplit(url).path} returned {error.code}: {detail}"
+        ) from error
     return json.loads(raw) if raw else None
 
 
@@ -59,7 +92,14 @@ def rest_get(resource: str, params: dict[str, str], token: str):
     return request_json("GET", rest_url(resource, params), headers=auth_headers(token))
 
 
-def rest_write(method: str, resource: str, params: dict[str, str], rows, token: str, prefer: str = "return=minimal"):
+def rest_write(
+    method: str,
+    resource: str,
+    params: dict[str, str],
+    rows,
+    token: str,
+    prefer: str = "return=minimal",
+):
     return request_json(
         method,
         rest_url(resource, params),
@@ -68,22 +108,211 @@ def rest_write(method: str, resource: str, params: dict[str, str], rows, token: 
     )
 
 
-def parse_vector(value) -> np.ndarray | None:
-    if isinstance(value, str):
-        try:
-            value = json.loads(value)
-        except json.JSONDecodeError:
-            return None
-    if not isinstance(value, list):
-        return None
-    vector = np.asarray(value, dtype=np.float32)
-    return vector if vector.ndim == 1 and np.isfinite(vector).all() else None
+def unit(vector: np.ndarray) -> np.ndarray:
+    vector = np.asarray(vector, dtype=np.float32)
+    return vector / max(float(np.linalg.norm(vector)), 1e-9)
 
 
-def create_user() -> tuple[str, str, str]:
-    if not ANON_KEY or not SERVICE_KEY or not DATABASE_URL:
-        raise RuntimeError("Set SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, and DATABASE_URL.")
-    email = f"rank-v2-demo-{secrets.token_hex(6)}@example.test"
+def partition_story_items(topic_index: int) -> list[int]:
+    sizes = [3, 3, 3, 3] if topic_index < 4 else [3, 3, 3, 4]
+    members: list[int] = []
+    start = 0
+    for size in sizes:
+        members.extend(range(start, start + size))
+        start += size
+    return members
+
+
+def build_catalog(run_id: str, now: datetime) -> tuple[list[dict], list[dict], np.ndarray, list[str], list[str]]:
+    rng = np.random.default_rng(SEED)
+    centroids = np.asarray([unit(rng.normal(size=384)) for _ in range(8)], dtype=np.float32)
+    topics = [f"sim-topic-{run_id}-{index + 1:02d}" for index in range(8)]
+    sources = [f"sim:{run_id}:source-{index + 1:02d}" for index in range(12)]
+    records: list[dict] = []
+    stories: list[dict] = []
+    story_lookup: dict[tuple[int, int], tuple[int, int, np.ndarray]] = {}
+
+    for topic_index, topic in enumerate(topics):
+        group_members = partition_story_items(topic_index)
+        group_sizes = [3, 3, 3, 3] if topic_index < 4 else [3, 3, 3, 4]
+        offset = 0
+        for group_index, group_size in enumerate(group_sizes):
+            story_noise = unit(rng.normal(size=384))
+            group_id = len(stories)
+            stories.append({"id": group_id, "topic": topic, "members": []})
+            for member_index in range(group_size):
+                local_index = offset + member_index
+                story_lookup[(topic_index, local_index)] = (group_id, member_index, story_noise)
+            offset += group_size
+        if len(group_members) != sum(group_sizes):
+            raise RuntimeError("Synthetic story-group construction did not match the requested item count.")
+
+        for kind, count in KINDS_PER_TOPIC.items():
+            for local_index in range(count):
+                group = story_lookup.get((topic_index, local_index)) if kind == "news" else None
+                individual_noise = unit(rng.normal(size=384))
+                if group:
+                    group_id, member_index, story_noise = group
+                    noise = unit(0.75 * story_noise + 0.25 * individual_noise)
+                    source = sources[(group_id * 4 + member_index) % len(sources)]
+                else:
+                    noise = individual_noise
+                    source = sources[int(rng.integers(0, len(sources)))]
+                embedding = unit(centroids[topic_index] + 0.35 * noise)
+                fetched_at = now - timedelta(hours=float(rng.uniform(0, 6 * 24)))
+                item_index = len(records)
+                record = {
+                    "url": f"https://simulation.local/{run_id}/{kind}/{item_index:04d}",
+                    "source": source,
+                    "kind": kind,
+                    "title": f"{kind.title()} sintético: tema {topic_index + 1}, pauta {local_index + 1}",
+                    "summary": (
+                        f"Conteúdo de demonstração sobre o tema sintético {topic_index + 1}; "
+                        "dados gerados localmente para avaliar a adaptação do ranking."
+                    ),
+                    "author": f"Equipe de {source.rsplit('-', 1)[-1]}",
+                    "published_at": fetched_at - timedelta(hours=float(rng.uniform(0, 12))),
+                    "fetched_at": fetched_at,
+                    "embedding": embedding,
+                    "image_url": None,
+                    "topic": topic,
+                    "area": f"sim-area-{topic_index % 4 + 1}",
+                    "topic_sim": float(np.dot(embedding, centroids[topic_index])),
+                    "topic_index": topic_index,
+                    "story_group": group[0] if group else None,
+                }
+                records.append(record)
+                if group:
+                    stories[group[0]]["members"].append(item_index)
+
+    if len(records) != 800 or sum(row["kind"] == "news" for row in records) != 400:
+        raise RuntimeError("Synthetic catalog must contain 800 items with 400 news items.")
+    return records, stories, centroids, topics, sources
+
+
+def reset_previous_simulation(conn) -> None:
+    conn.execute(
+        """delete from public.ratings
+            where user_id in (
+              select id from auth.users
+               where email like 'rank-v2-sim-%@example.test'
+                  or email like 'rank-v2-demo-%@example.test'
+            )"""
+    )
+    conn.execute(
+        """delete from public.events
+            where user_id in (
+              select id from auth.users
+               where email like 'rank-v2-sim-%@example.test'
+                  or email like 'rank-v2-demo-%@example.test'
+            )"""
+    )
+    conn.execute(
+        """delete from auth.users
+            where email like 'rank-v2-sim-%@example.test'
+               or email like 'rank-v2-demo-%@example.test'"""
+    )
+    conn.execute("delete from public.items where source like 'sim:%'")
+    conn.execute("delete from public.stories where title like 'sim:%'")
+    conn.execute("delete from public.keywords where slug like 'sim-topic-%'")
+    conn.execute("delete from public.global_arms")
+    conn.execute("delete from public.rank_models")
+
+
+def insert_catalog(
+    conn,
+    run_id: str,
+    records: list[dict],
+    stories: list[dict],
+    centroids: np.ndarray,
+    topics: list[str],
+) -> None:
+    for topic_index, topic in enumerate(topics):
+        conn.execute(
+            """insert into public.keywords
+                 (slug, label_en, label_pt, area, aliases, source, embedding)
+               values (%s, %s, %s, %s, '{}', 'curated', %s)
+               on conflict (slug) do update
+                 set label_en=excluded.label_en, label_pt=excluded.label_pt,
+                     area=excluded.area, embedding=excluded.embedding""",
+            (
+                topic,
+                f"Synthetic topic {topic_index + 1}",
+                f"Tema simulado {topic_index + 1}",
+                f"Área simulada {topic_index % 4 + 1}",
+                centroids[topic_index],
+            ),
+        )
+
+    for record in records:
+        item_id = conn.execute(
+            """insert into public.items
+                 (url, source, kind, title, summary, author, published_at, fetched_at,
+                  embedding, image_url, topic, area, topic_sim)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+               returning id""",
+            (
+                record["url"],
+                record["source"],
+                record["kind"],
+                record["title"],
+                record["summary"],
+                record["author"],
+                record["published_at"],
+                record["fetched_at"],
+                record["embedding"],
+                record["image_url"],
+                record["topic"],
+                record["area"],
+                record["topic_sim"],
+            ),
+        ).fetchone()[0]
+        record["id"] = int(item_id)
+
+    for story in stories:
+        members = [records[index] for index in story["members"]]
+        centroid = unit(np.mean([row["embedding"] for row in members], axis=0))
+        first_seen = min(row["fetched_at"] for row in members)
+        last_seen = max(row["fetched_at"] for row in members)
+        representative = max(members, key=lambda row: (row["fetched_at"], row["id"]))
+        story_id = conn.execute(
+            """insert into public.stories
+                 (centroid, title, rep_item_id, first_seen, last_seen, n_items, n_sources)
+               values (%s, %s, %s, %s, %s, %s, %s)
+               returning id""",
+            (
+                centroid,
+                f"sim:{run_id}:história:{story['topic']}",
+                representative["id"],
+                first_seen,
+                last_seen,
+                len(members),
+                len({row["source"] for row in members}),
+            ),
+        ).fetchone()[0]
+        member_ids = [row["id"] for row in members]
+        conn.execute(
+            "update public.items set story_id=%s where id=any(%s)",
+            (story_id, member_ids),
+        )
+
+
+def add_local_catalog_records(conn, records_by_id: dict[int, dict]) -> int:
+    rows = conn.execute(
+        """select id, source, kind, area from public.items
+            where source is null or source not like 'sim:%'"""
+    ).fetchall()
+    for item_id, source, kind, area in rows:
+        label = area or f"{kind}:{source or 'unknown'}"
+        records_by_id[int(item_id)] = {
+            "source": source or "",
+            "topic_index": zlib.crc32(label.encode("utf-8")) % len(TOPIC_WEIGHTS[0]),
+        }
+    return len(rows)
+
+
+def create_user(run_id: str, name: str) -> tuple[str, str, str]:
+    email = f"rank-v2-sim-{run_id}-{name.lower()}@example.test"
     password = secrets.token_urlsafe(24)
     created = request_json(
         "POST",
@@ -92,13 +321,13 @@ def create_user() -> tuple[str, str, str]:
             "email": email,
             "password": password,
             "email_confirm": True,
-            "user_metadata": {"full_name": "Usuário sintético Rank v2"},
+            "user_metadata": {"full_name": f"Rank Sim {name}"},
         },
         headers={"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"},
     )
     user_id = created.get("id") or created.get("user", {}).get("id")
     if not user_id:
-        raise RuntimeError("Supabase Auth did not return the synthetic user id.")
+        raise RuntimeError("Local Supabase Auth did not return a synthetic user id.")
     session = request_json(
         "POST",
         f"{SUPABASE_URL}/auth/v1/token?grant_type=password",
@@ -107,219 +336,357 @@ def create_user() -> tuple[str, str, str]:
     )
     token = session.get("access_token")
     if not token:
-        raise RuntimeError("Supabase Auth did not return a user access token.")
+        raise RuntimeError("Local Supabase Auth did not return a synthetic user access token.")
     return user_id, email, token
 
 
-def topic_catalog(token: str) -> tuple[str, dict[int, str], np.ndarray]:
-    rows = rest_get(
-        "items",
-        {
-            "select": "id,topic,embedding,kind",
-            "topic": "not.is.null",
-            "embedding": "not.is.null",
-            "kind": "eq.news",
-            "limit": "1000",
-        },
-        token,
-    )
-    counts = Counter(row["topic"] for row in rows if row.get("topic"))
-    requested = os.environ.get("RANK_V2_POSITIVE_TOPIC")
-    topic = requested or next((name for name, count in sorted(counts.items()) if count >= 5), None)
-    if not topic or counts.get(topic, 0) < 5:
-        raise RuntimeError("No news topic with at least five embedded items is available; run the pipeline first.")
-    vectors = [parse_vector(row["embedding"]) for row in rows if row.get("topic") == topic]
-    vectors = [vector for vector in vectors if vector is not None]
-    if not vectors:
-        raise RuntimeError(f"No item embeddings are available for topic {topic!r}.")
-    mean = np.mean(np.asarray(vectors), axis=0)
-    norm = float(np.linalg.norm(mean))
-    if not norm:
-        raise RuntimeError(f"Could not derive a profile vector for topic {topic!r}.")
-    return topic, {int(row["id"]): row["topic"] for row in rows}, mean / norm
-
-
-def set_profile_preference(user_id: str, token: str, topic: str, vector: np.ndarray) -> None:
-    encoded = "[" + ",".join(f"{float(value):.8f}" for value in vector) + "]"
+def set_profile_preference(
+    user_id: str,
+    token: str,
+    topic_weights: np.ndarray,
+    topic_centroids: np.ndarray,
+    topics: list[str],
+) -> None:
+    profile_vector = unit((topic_centroids * topic_weights[:, None]).sum(axis=0))
+    preferred_topics = np.argsort(-topic_weights, kind="stable")[:3]
+    encoded = "[" + ",".join(f"{float(value):.8f}" for value in profile_vector) + "]"
     rest_write(
         "PATCH",
         "profiles",
         {"id": f"eq.{user_id}"},
-        {"embedding": encoded, "topics": [topic], "about_tags": [topic]},
+        {
+            "embedding": encoded,
+            "topics": [topics[index] for index in preferred_topics],
+            "about_tags": [topics[index] for index in preferred_topics],
+        },
         token,
     )
-
-
-def metadata_for(ids: set[int], topics: dict[int, str], token: str) -> dict[int, str | None]:
-    missing = ids.difference(topics)
-    if missing:
-        rows = rest_get(
-            "items",
-            {"select": "id,topic", "id": f"in.({','.join(map(str, sorted(missing)))})"},
-            token,
-        )
-        topics.update({int(row["id"]): row.get("topic") for row in rows})
-    return {item_id: topics.get(item_id) for item_id in ids}
 
 
 def feed_page(
-    token: str,
-    kind,
-    likes: list[int],
-    dislikes: list[int],
-    exclude: list[int] | None = None,
-):
-    return request_json(
+    user: dict,
+    items_per_session: int = 16,
+) -> list[dict]:
+    current_session = user["served_count"] // items_per_session
+    if current_session > user["session_index"]:
+        user["session_likes"] = []
+        user["session_dislikes"] = []
+        user["session_index"] = current_session
+    result = request_json(
         "POST",
         f"{NEXT_APP_URL}/api/feed",
         body={
-            "kind": kind,
-            "exclude": exclude or [],
-            "session_likes": likes[:100],
-            "session_dislikes": dislikes[:100],
+            "kind": "all",
+            "exclude": sorted(user["excluded"]),
+            "session_likes": user["session_likes"][:100],
+            "session_dislikes": user["session_dislikes"][:100],
         },
-        headers=auth_headers(token),
+        headers=auth_headers(user["token"]),
     )
-
-
-def assert_ranked_page(items, expected: int | None = None) -> None:
-    if not isinstance(items, list) or (expected is not None and len(items) != expected):
-        raise RuntimeError(f"/api/feed returned {len(items) if isinstance(items, list) else 'invalid data'} items.")
-    if any(not item.get("reason") for item in items):
+    if not isinstance(result, list) or len(result) > PAGE_SIZE:
+        count = len(result) if isinstance(result, list) else "invalid data"
+        raise RuntimeError(f"/api/feed returned {count} items; expected at most {PAGE_SIZE}.")
+    if not result:
+        raise RuntimeError("/api/feed returned no candidates before the simulation target was reached.")
+    if any(not item.get("reason") for item in result):
         raise RuntimeError("/api/feed returned an item without a reason.")
+    page_ids = [int(item["item_id"]) for item in result]
+    if len(page_ids) != len(set(page_ids)) or user["excluded"].intersection(page_ids):
+        raise RuntimeError("/api/feed repeated an item despite the client's exclude list.")
+    return result
 
 
-def submit_feedback(user_id: str, token: str, topics: dict[int, str], item_ids: set[int], topic: str) -> tuple[list[int], list[int]]:
-    labels = metadata_for(item_ids, topics, token)
+def affinity_for(user: dict, record: dict) -> float:
+    topic_weight = user["topic_weights"][record["topic_index"]]
+    source_shift = 0.16 if record["source"] == user["preferred_source"] else -0.02
+    return float(np.clip(0.5 + 1.6 * (topic_weight - 0.125) + source_shift, 0, 1))
+
+
+def log_feedback(user: dict, page: list[dict], records_by_id: dict[int, dict], rng) -> dict:
     events = []
     ratings = []
-    positive, negative = [], []
-    for item_id, item_topic in labels.items():
-        liked = item_topic == topic
-        value = 8 if liked else 1
-        events.append({"user_id": user_id, "item_id": item_id, "kind": "view", "value": value})
-        ratings.append({"user_id": user_id, "item_id": item_id, "rating": 1 if liked else -1})
-        (positive if liked else negative).append(item_id)
+    likes = 0
+    rated = 0
+    served_before_page = user["served_count"]
+    for offset, item in enumerate(page):
+        current_session = (served_before_page + offset) // 16
+        if current_session > user["session_index"]:
+            user["session_likes"] = []
+            user["session_dislikes"] = []
+            user["session_index"] = current_session
+        item_id = int(item["item_id"])
+        record = records_by_id[item_id]
+        affinity = affinity_for(user, record)
+        seconds = float(np.clip(1 + 14 * affinity + rng.normal(0, 3.5), 0.4, 24))
+        events.append(
+            {"user_id": user["id"], "item_id": item_id, "kind": "view", "value": round(seconds, 2)}
+        )
+        if rng.random() < 0.08 + 0.18 * affinity:
+            events.append({"user_id": user["id"], "item_id": item_id, "kind": "click", "value": 1})
+        if rng.random() < 0.4:
+            probability_like = 1 / (1 + math.exp(-8 * (affinity - 0.5)))
+            rating = 1 if rng.random() < probability_like else -1
+            ratings.append({"user_id": user["id"], "item_id": item_id, "rating": rating})
+            rated += 1
+            if rating == 1:
+                likes += 1
+                user["session_likes"].append(item_id)
+            else:
+                user["session_dislikes"].append(item_id)
     if events:
-        rest_write("POST", "events", {}, events, token)
-        rest_write("POST", "ratings", {"on_conflict": "user_id,item_id"}, ratings, token, "resolution=merge-duplicates,return=minimal")
-    return positive, negative
+        rest_write("POST", "events", {}, events, user["token"])
+    if ratings:
+        rest_write(
+            "POST",
+            "ratings",
+            {"on_conflict": "user_id,item_id"},
+            ratings,
+            user["token"],
+            "resolution=merge-duplicates,return=minimal",
+        )
+    return {"served": len(page), "likes": likes, "rated": rated}
+
+
+def simulate_user_round(user: dict, records_by_id: dict[int, dict], rng) -> dict:
+    totals = {"served": 0, "likes": 0, "rated": 0}
+    while totals["served"] < ITEMS_PER_USER_PER_ROUND:
+        page = feed_page(user)
+        feedback = log_feedback(user, page, records_by_id, rng)
+        for item in page:
+            item_id = int(item["item_id"])
+            user["excluded"].add(item_id)
+            user["served_count"] += 1
+        totals = {key: totals[key] + feedback[key] for key in totals}
+    totals["like_rate"] = totals["likes"] / totals["served"] if totals["served"] else 0.0
+    return totals
+
+
+def policy_distribution(conn, after_id: int) -> dict[str, int]:
+    counts = dict(
+        conn.execute(
+            """select policy, count(*)
+                 from public.impressions
+                where id > %s
+                group by policy""",
+            (after_id,),
+        ).fetchall()
+    )
+    return {policy: int(counts.get(policy, 0)) for policy in POLICIES}
+
+
+def active_model(conn) -> str | None:
+    row = conn.execute("select version from public.rank_models where active limit 1").fetchone()
+    return row[0] if row else None
+
+
+def safe_number(value):
+    if isinstance(value, dict):
+        return {key: safe_number(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [safe_number(item) for item in value]
+    if isinstance(value, (np.integer,)):
+        return int(value)
+    if isinstance(value, (np.floating, float)):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    return value
+
+
+def metric_text(training: dict, key: str) -> str:
+    value = training.get(key)
+    return f"{value:.3f}" if isinstance(value, (int, float)) else "—"
+
+
+def print_summary(result: dict) -> None:
+    print(f"Catálogo sintético: {result['catalog']['items']} itens, {result['catalog']['topics']} temas, "
+          f"{result['catalog']['story_groups']} histórias multifuente.")
+    print(
+        f"Itens locais preexistentes mapeados para temas simulados: "
+        f"{result['catalog']['preexisting_local_items']}."
+    )
+    for round_result in result["rounds"]:
+        training = round_result["training"]
+        model = round_result["model_version"] or "linear-v1"
+        metrics = (
+            "sem métricas de validação"
+            if "auc_lgbm" not in training
+            else (
+                f"AUC {metric_text(training, 'auc_lgbm')}/{metric_text(training, 'auc_linear')}, "
+                f"logloss {metric_text(training, 'logloss_lgbm')}/{metric_text(training, 'logloss_linear')}, "
+                f"NDCG@8 {metric_text(training, 'ndcg_at_8_lgbm')}/{metric_text(training, 'ndcg_at_8_linear')}"
+            )
+        )
+        policies = " ".join(f"{key}={value}" for key, value in round_result["policy_distribution"].items())
+        print(
+            f"Rodada {round_result['round']}: {model}; {metrics}; "
+            f"treino/validação {training.get('n_train', 0)}/{training.get('n_validation', 0)}; {policies}"
+        )
+    for user_result in result["learning_curve"]:
+        first = user_result["first_round"]["like_rate"]
+        last = user_result["last_round"]["like_rate"]
+        print(f"{user_result['name']}: taxa de likes por item servido {first:.1%} → {last:.1%}")
+    print(f"Modelo ativo: {result['final_model_version'] or 'linear-v1'}")
+    print(f"Servido após o treino: {result['model_served_after_training'] or 'não confirmado'}")
+    print(f"Relatório: {OUTPUT_PATH}")
+
+
+def run_simulation(reset: bool) -> dict:
+    if ROUNDS < 3:
+        raise RuntimeError("RANK_V2_SIMULATION_ROUNDS must be at least three.")
+    if ITEMS_PER_USER_PER_ROUND < 8 or ITEMS_PER_USER_PER_ROUND % PAGE_SIZE:
+        raise RuntimeError("RANK_V2_SIMULATION_ITEMS_PER_ROUND must be a positive multiple of eight.")
+
+    run_id = secrets.token_hex(4)
+    started_at = datetime.now(timezone.utc)
+    records, stories, centroids, topics, sources = build_catalog(run_id, started_at)
+    if reset:
+        with db.connect() as conn:
+            reset_previous_simulation(conn)
+    with db.connect() as conn:
+        insert_catalog(conn, run_id, records, stories, centroids, topics)
+
+    rng = np.random.default_rng(SEED + 1)
+    users = []
+    for index, name in enumerate(USER_NAMES):
+        user_id, email, token = create_user(run_id, name)
+        topic_weights = np.asarray(TOPIC_WEIGHTS[index], dtype=np.float32)
+        user = {
+            "id": user_id,
+            "email": email,
+            "name": name,
+            "token": token,
+            "topic_weights": topic_weights,
+            "preferred_source": sources[SOURCE_BIAS_INDEXES[index]],
+            "excluded": set(),
+            "session_likes": [],
+            "session_dislikes": [],
+            "served_count": 0,
+            "session_index": 0,
+            "rounds": [],
+        }
+        set_profile_preference(user_id, token, topic_weights, centroids, topics)
+        users.append(user)
+
+    records_by_id = {row["id"]: row for row in records}
+    with db.connect() as conn:
+        preexisting_local_items = add_local_catalog_records(conn, records_by_id)
+    with db.connect() as conn:
+        interests.run(conn, now=started_at)
+
+    round_results = []
+    for round_index in range(ROUNDS):
+        with db.connect() as conn:
+            start_impression_id = int(
+                conn.execute("select coalesce(max(id), 0) from public.impressions").fetchone()[0]
+            )
+        user_results = {}
+        for user in users:
+            user_results[user["id"]] = simulate_user_round(user, records_by_id, rng)
+            user["rounds"].append(user_results[user["id"]])
+
+        simulated_day = started_at + timedelta(days=round_index)
+        with db.connect() as conn:
+            interest_slots = interests.run(conn, now=simulated_day)
+            global_arms_count = arms.run(conn)
+            training = safe_number(ltr.run(conn, now=simulated_day))
+            model_version = active_model(conn)
+            policies = policy_distribution(conn, start_impression_id)
+
+        round_results.append(
+            {
+                "round": round_index + 1,
+                "simulated_day": simulated_day.date().isoformat(),
+                "model_version": model_version,
+                "training": training,
+                "policy_distribution": policies,
+                "impressions": sum(policies.values()),
+                "interest_slots": int(interest_slots),
+                "global_arms": int(global_arms_count),
+                "users": user_results,
+            }
+        )
+
+    with db.connect() as conn:
+        interests.run(conn, now=datetime.now(timezone.utc))
+        final_model_version = active_model(conn)
+    served_model = None
+    if final_model_version:
+        validation_page = feed_page(users[0])
+        if validation_page:
+            with db.connect() as conn:
+                served_rows = conn.execute(
+                    """select model_version from public.impressions
+                        where user_id=%s and surface='feed'
+                        order by id desc limit %s""",
+                    (users[0]["id"], len(validation_page)),
+                ).fetchall()
+            versions = {row[0] for row in served_rows}
+            if len(served_rows) == len(validation_page) and versions == {final_model_version}:
+                served_model = final_model_version
+
+    first_and_last = []
+    for user in users:
+        first = user["rounds"][0]
+        last = user["rounds"][-1]
+        first_and_last.append(
+            {
+                "name": user["name"],
+                "email": user["email"],
+                "hidden_topic_weights": {
+                    topics[index]: float(weight) for index, weight in enumerate(user["topic_weights"])
+                },
+                "source_bias": user["preferred_source"],
+                "first_round": first,
+                "last_round": last,
+                "like_rate_change": last["like_rate"] - first["like_rate"],
+            }
+        )
+
+    total_policies = {policy: 0 for policy in POLICIES}
+    for round_result in round_results:
+        for policy, count in round_result["policy_distribution"].items():
+            total_policies[policy] += count
+    kind_counts = Counter(row["kind"] for row in records)
+    story_item_count = sum(len(story["members"]) for story in stories)
+    result = {
+        "seed": SEED,
+        "run_id": run_id,
+        "catalog": {
+            "items": len(records),
+            "kind_counts": dict(kind_counts),
+            "topics": len(topics),
+            "sources": len(sources),
+            "story_groups": len(stories),
+            "story_items": story_item_count,
+            "preexisting_local_items": preexisting_local_items,
+            "embedding_dimension": 384,
+            "fetched_at_window_days": 6,
+        },
+        "rounds": round_results,
+        "policy_distribution": total_policies,
+        "learning_curve": first_and_last,
+        "final_model_version": final_model_version,
+        "model_served_after_training": served_model,
+    }
+    return safe_number(result)
 
 
 def main() -> None:
-    if PAGE_COUNT < 96:
-        raise RuntimeError("RANK_V2_SIMULATION_PAGES must be at least 96 to pass the training-row activation gate.")
-    user_id, email, token = create_user()
-    topic, item_topics, profile_vector = topic_catalog(token)
-    set_profile_preference(user_id, token, topic, profile_vector)
-
-    with db.connect() as connection:
-        interests.run(connection)
-
-    training_ids: set[int] = set()
-    first_page = None
-    for index in range(PAGE_COUNT):
-        page = feed_page(token, "news", [], [])
-        assert_ranked_page(page, 8)
-        if index == 0:
-            first_page = page
-            impressions = rest_get(
-                "impressions",
-                {
-                    "select": "model_version,reason",
-                    "user_id": f"eq.{user_id}",
-                    "surface": "eq.feed",
-                    "order": "served_at.desc",
-                    "limit": "8",
-                },
-                token,
-            )
-            if len(impressions) != 8 or any(not row["reason"] for row in impressions):
-                raise RuntimeError("The first /api/feed page did not record eight reasoned impressions.")
-        elif not isinstance(page, list) or len(page) != 8:
-            raise RuntimeError(f"Training page {index + 1} did not contain eight items.")
-        training_ids.update(int(item["item_id"]) for item in page)
-
-    labels = metadata_for(training_ids, item_topics, token)
-    preferred_items = [
-        int(item["item_id"])
-        for item in first_page or []
-        if labels.get(int(item["item_id"])) == topic
-    ]
-    other_items = [
-        int(item["item_id"])
-        for item in first_page or []
-        if labels.get(int(item["item_id"])) != topic
-    ]
-    if not preferred_items or len(other_items) < 3:
-        raise RuntimeError("The news feed did not expose both preferred and non-preferred topics.")
-    feedback_ids = {preferred_items[0], *other_items[:3]}
-    positive_ids, negative_ids = submit_feedback(user_id, token, item_topics, feedback_ids, topic)
-
-    with db.connect() as connection:
-        interests.run(connection)
-
-    with db.connect() as connection:
-        metrics = ltr.run(connection)
-    if not metrics.get("activated"):
-        raise RuntimeError(f"LTR did not activate a model: {json.dumps(metrics, sort_keys=True)}")
-    active_models = rest_get(
-        "rank_models",
-        {"select": "version", "active": "eq.true", "limit": "1"},
-        token,
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Delete previous simulation rows, users, derived arms, and local models before seeding.",
     )
-    if len(active_models) != 1 or not active_models[0]["version"].startswith("lgbm-"):
-        raise RuntimeError(f"No active lgbm model was stored: {active_models}")
-    active_version = active_models[0]["version"]
-
-    served = feed_page(token, "news", positive_ids, negative_ids)
-    assert_ranked_page(served)
-    if not served:
-        raise RuntimeError("/api/feed returned no items after the model was activated.")
-    impressions = rest_get(
-        "impressions",
-        {
-            "select": "model_version",
-            "user_id": f"eq.{user_id}",
-            "surface": "eq.feed",
-            "model_version": f"eq.{active_version}",
-            "order": "served_at.desc",
-            "limit": str(len(served)),
-        },
-        token,
-    )
-    served_versions = {row["model_version"] for row in impressions}
-    if len(impressions) != len(served) or served_versions != {active_version}:
-        raise RuntimeError(f"/api/feed did not serve the active model: {sorted(served_versions)}")
-
-    today_first = request_json("GET", f"{NEXT_APP_URL}/api/today", headers=auth_headers(token))
-    today_second = request_json("GET", f"{NEXT_APP_URL}/api/today", headers=auth_headers(token))
-    if not isinstance(today_first, list) or not isinstance(today_second, list):
-        raise RuntimeError("/api/today did not return an item list.")
-    first_ids = [int(item["item_id"]) for item in today_first]
-    second_ids = [int(item["item_id"]) for item in today_second]
-    if first_ids != second_ids:
-        raise RuntimeError("/api/today returned a different digest on the second request.")
-
-    print(
-        json.dumps(
-            {
-                "synthetic_user": email,
-                "preferred_topic": topic,
-                "positive_feedback_items": len(positive_ids),
-                "negative_feedback_items": len(negative_ids),
-                "training_impressions": PAGE_COUNT * 8,
-                "unique_training_items": len(training_ids),
-                "training": metrics,
-                "today_items": len(first_ids),
-                "active_model": active_version,
-                "served_model_versions": sorted(served_versions),
-            },
-            ensure_ascii=False,
-            indent=2,
-            sort_keys=True,
-        )
-    )
+    args = parser.parse_args()
+    require_local_targets()
+    load_pipeline_modules()
+    result = run_simulation(args.reset)
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with OUTPUT_PATH.open("w", encoding="utf-8") as output:
+        json.dump(result, output, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False)
+        output.write("\n")
+    print_summary(result)
 
 
 if __name__ == "__main__":

@@ -104,6 +104,17 @@ def _ranking_ndcg(labels, scores, users, served_at) -> float:
     return float(np.mean(values)) if values else 0.0
 
 
+def _first_impressions(rows):
+    first_by_user_item = {}
+    for row in rows:
+        impression_id, user_id, item_id, served_at, _ = row
+        key = (user_id, item_id)
+        previous = first_by_user_item.get(key)
+        if previous is None or (served_at, impression_id) < (previous[3], previous[0]):
+            first_by_user_item[key] = row
+    return sorted(first_by_user_item.values(), key=lambda row: (row[3], row[0]))
+
+
 def train_evaluate(
     X,
     y,
@@ -189,25 +200,29 @@ def _labeled_rows(conn, now: datetime):
             order by served_at, id""",
         (now - TRAINING_WINDOW,),
     ).fetchall()
+    rows = _first_impressions(rows)
     if not rows:
         return []
+    impression_ids = [row[0] for row in rows]
     feedback = conn.execute(
         """select imp.id, r.created_at, 'rating'::text as kind, r.rating::double precision as value
              from public.impressions imp
              join public.ratings r on r.user_id = imp.user_id and r.item_id = imp.item_id
-            where imp.served_at > %s
+            where imp.id = any(%s)
+              and imp.served_at > %s
               and r.created_at > imp.served_at
               and r.created_at <= imp.served_at + interval '24 hours'
            union all
            select imp.id, e.created_at, e.kind, coalesce(e.value, 0)::double precision
              from public.impressions imp
              join public.events e on e.user_id = imp.user_id and e.item_id = imp.item_id
-            where imp.served_at > %s
+            where imp.id = any(%s)
+              and imp.served_at > %s
               and e.created_at > imp.served_at
               and e.created_at <= imp.served_at + interval '24 hours'
               and e.kind in ('click', 'expand', 'dwell', 'view')
             order by 1, 2""",
-        (now - TRAINING_WINDOW, now - TRAINING_WINDOW),
+        (impression_ids, now - TRAINING_WINDOW, impression_ids, now - TRAINING_WINDOW),
     ).fetchall()
     outcomes: dict[int, list[Outcome]] = {}
     for impression_id, occurred_at, kind, value in feedback:

@@ -32,10 +32,24 @@ function metric(value: number | null | undefined) {
   return value === null || value === undefined ? "—" : value.toFixed(3);
 }
 
+function countLabel(value: number, singular: string, plural: string) {
+  return `${value} ${value === 1 ? singular : plural}`;
+}
+
+function interestPercent(
+  interests: AlgorithmSnapshot["interests"],
+  interest: AlgorithmSnapshot["interests"][number],
+) {
+  const horizonMax = Math.max(
+    0,
+    ...interests.filter((item) => item.horizon === interest.horizon).map((item) => item.weight),
+  );
+  return horizonMax > 0 ? Math.round((interest.weight / horizonMax) * 100) : 0;
+}
+
 export default function AlgorithmPage() {
   const [snapshot, setSnapshot] = useState<AlgorithmSnapshot | null>(null);
   const [error, setError] = useState(false);
-  const maxInterestWeight = Math.max(0.01, ...(snapshot?.interests.map((interest) => interest.weight) ?? []));
 
   useEffect(() => {
     let active = true;
@@ -81,27 +95,34 @@ export default function AlgorithmPage() {
             <legend>Seus interesses</legend>
             {snapshot.interests.length ? (
               <ul className="algo-list">
-                {snapshot.interests.map((interest, index) => (
-                  <li key={`${interest.horizon}-${interest.slot}-${index}`}>
-                    <div className="algo-interest">
-                      <div className="algo-interest-head">
-                        <span>{interest.label || "Tema sem rótulo"} <small>{interest.horizon === "short" ? "curto prazo" : "longo prazo"}</small></span>
-                        <strong>{interest.weight.toFixed(2)}</strong>
+                {snapshot.interests.map((interest, index) => {
+                  const percent = interestPercent(snapshot.interests, interest);
+                  return (
+                    <li key={`${interest.horizon}-${interest.slot}-${index}`}>
+                      <div className="algo-interest">
+                        <div className="algo-interest-head">
+                          <span>{interest.label || "Tema sem rótulo"} <small>{interest.horizon === "short" ? "curto prazo" : "longo prazo"}</small></span>
+                          <strong>{percent}%</strong>
+                        </div>
+                        <div className="algo-bar" aria-label={`Peso relativo ${percent}%`}>
+                          <span style={{ width: `${percent}%` }} />
+                        </div>
                       </div>
-                      <div className="algo-bar" aria-label={`Peso ${interest.weight.toFixed(2)}`}>
-                        <span style={{ width: `${Math.min(100, Math.max(0, (interest.weight / maxInterestWeight) * 100))}%` }} />
-                      </div>
-                    </div>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             ) : <p className="hint">Suas avaliações vão formar seus interesses.</p>}
           </fieldset>
 
           <fieldset className="group">
             <legend>Exploração e confiança</legend>
-            <p><strong>{Math.round(snapshot.exploration_rate * 100)}%</strong> de exploração nas últimas impressões.</p>
-            <p className="hint">O perfil usa {snapshot.counts.ratings} avaliações e {snapshot.counts.impressions} impressões; sequência atual: {snapshot.streak_days} dias.</p>
+            <p><strong>{Math.round(snapshot.exploration_rate * 100)}%</strong> de exploração recente.</p>
+            <p className="hint">
+              O perfil usa {countLabel(snapshot.counts.ratings, "avaliação", "avaliações")} e{" "}
+              {countLabel(snapshot.counts.impressions, "impressão", "impressões")}; sequência atual:{" "}
+              {countLabel(snapshot.streak_days, "dia", "dias")}.
+            </p>
             <h2 className="algo-subtitle">Temas mais fortes</h2>
             {snapshot.arms.top.length ? (
               <ul className="algo-list">
