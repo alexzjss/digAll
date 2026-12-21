@@ -8,9 +8,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+from itertools import islice
 from collections.abc import Callable
+from urllib.request import Request, urlopen
 
 log = logging.getLogger(__name__)
+EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 
 
 def social_line(shares: int, followers: int) -> str:
@@ -81,4 +84,59 @@ def send_all(
         except Exception:  # um erro de envio não pode derrubar o digest do dia
             log.exception("push falhou para %s", uid)
     log.info("push: %d enviados, %d inscrições expiradas", sent, len(expired))
+    return expired
+
+
+def send_expo(
+    tokens: list[tuple[str, str]],
+    payloads: dict[str, dict],
+    on_sent: Callable[[str], None] | None = None,
+) -> list[str]:
+    """Envia mensagens Expo em lotes de até 100 e devolve tokens revogados."""
+    messages: list[tuple[str, str, dict]] = []
+    for token, uid in tokens:
+        payload = payloads.get(str(uid))
+        if not payload:
+            continue
+        messages.append(
+            (
+                token,
+                str(uid),
+                {
+                    "to": token,
+                    "title": payload["title"],
+                    "body": payload["body"],
+                    "sound": "default",
+                    "data": {"url": payload.get("url", "/"), "tag": payload.get("tag")},
+                },
+            )
+        )
+
+    expired: list[str] = []
+    sent = 0
+    iterator = iter(messages)
+    while batch := list(islice(iterator, 100)):
+        request = Request(
+            EXPO_PUSH_URL,
+            data=json.dumps([message for _, _, message in batch]).encode("utf-8"),
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=15) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            tickets = result.get("data", []) if isinstance(result, dict) else []
+            if isinstance(tickets, dict):
+                tickets = [tickets]
+            for (token, uid, _), ticket in zip(batch, tickets):
+                if ticket.get("status") == "ok":
+                    sent += 1
+                    if on_sent:
+                        on_sent(uid)
+                elif (ticket.get("details") or {}).get("error") == "DeviceNotRegistered":
+                    expired.append(token)
+        except Exception:
+            log.exception("Expo push falhou para lote de %d mensagens", len(batch))
+
+    log.info("Expo push: %d aceitos, %d tokens expirados", sent, len(expired))
     return expired

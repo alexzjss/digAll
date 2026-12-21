@@ -1,5 +1,7 @@
 from datetime import date, datetime, timezone
+import json
 
+from digall import db, notify, push
 from digall.notify import (
     DEFAULT_MINUTE,
     circular_median,
@@ -61,3 +63,89 @@ def test_daily_dedup_and_two_send_limit_apply_across_notification_kinds():
     at_twenty = datetime(2025, 1, 1, 20, 5)
     assert due_notifications(at_twenty, None, {"digest"}, 3, False, DEFAULT_MINUTE) == ["streak_reminder"]
     assert due_notifications(at_twenty, None, {"digest", "streak_reminder"}, 3, False, DEFAULT_MINUTE) == []
+
+
+def test_expo_push_batches_and_deletes_device_not_registered_tokens(monkeypatch):
+    requests = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def read(self):
+            return json.dumps(
+                {
+                    "data": [
+                        {"status": "ok", "id": "ticket-ok"},
+                        {"status": "error", "details": {"error": "DeviceNotRegistered"}},
+                    ]
+                }
+            ).encode()
+
+    def fake_urlopen(request, timeout):
+        requests.append((request, timeout))
+        return Response()
+
+    class Result:
+        def __init__(self, rows=()):
+            self.rows = list(rows)
+
+        def fetchall(self):
+            return self.rows
+
+        def fetchone(self):
+            return self.rows[0] if self.rows else None
+
+    class Connection:
+        def __init__(self):
+            self.statements = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def execute(self, sql, params=None):
+            self.statements.append((sql, params))
+            if "select distinct p.id" in sql:
+                return Result([("user-1", "UTC")])
+            if "select user_id, first_open" in sql:
+                return Result()
+            if "select first_open from public.daily_activity" in sql:
+                return Result()
+            if "select kind from public.notifications_log" in sql:
+                return Result()
+            if "select s.title, s.n_sources" in sql:
+                return Result([("História de hoje", 2)])
+            return Result()
+
+        def commit(self):
+            pass
+
+    conn = Connection()
+    tokens = [
+        ("ExponentPushToken[good]", "user-1"),
+        ("ExponentPushToken[expired]", "user-1"),
+    ]
+    monkeypatch.setattr(push, "urlopen", fake_urlopen)
+    monkeypatch.setattr(db, "connect", lambda: conn)
+    monkeypatch.setattr(db, "push_subscriptions", lambda _conn: [])
+    monkeypatch.setattr(db, "expo_push_tokens", lambda _conn: tokens)
+
+    notify.run(datetime(2025, 1, 1, 7, 5, tzinfo=timezone.utc))
+
+    request, timeout = requests[0]
+    messages = json.loads(request.data)
+    assert request.full_url == "https://exp.host/--/api/v2/push/send"
+    assert timeout == 15
+    assert [message["to"] for message in messages] == [token for token, _ in tokens]
+    assert messages[0]["data"]["tag"] == "digest-habitual"
+    assert not request.has_header("Authorization")
+    delete = next((sql, params) for sql, params in conn.statements if "delete from public.expo_push_tokens" in sql)
+    assert delete[1] == (["ExponentPushToken[expired]"],)
+    logged = [params for sql, params in conn.statements if "insert into public.notifications_log" in sql]
+    assert len(logged) == 1

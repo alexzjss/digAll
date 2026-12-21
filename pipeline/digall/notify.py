@@ -133,18 +133,23 @@ def run(now: datetime | None = None) -> None:
     now = now or datetime.now(timezone.utc)
     with db.connect() as conn:
         subscriptions = db.push_subscriptions(conn)
-        if not subscriptions:
+        expo_tokens = db.expo_push_tokens(conn)
+        if not subscriptions and not expo_tokens:
             log.info("notify: nenhuma inscrição ativa")
             return
 
         subs_by_user: dict[str, list[tuple]] = defaultdict(list)
         for subscription in subscriptions:
             subs_by_user[str(subscription[1])].append(subscription)
+        expo_by_user: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        for token, user_id in expo_tokens:
+            expo_by_user[str(user_id)].append((token, str(user_id)))
 
         profiles = conn.execute(
             """select distinct p.id, coalesce(nullif(p.tz, ''), 'America/Sao_Paulo')
                  from public.profiles p
-                 join public.push_subscriptions ps on ps.user_id = p.id"""
+                where exists (select 1 from public.push_subscriptions ps where ps.user_id = p.id)
+                   or exists (select 1 from public.expo_push_tokens ep where ep.user_id = p.id)"""
         ).fetchall()
         open_rows = conn.execute(
             """select user_id, first_open
@@ -190,6 +195,7 @@ def run(now: datetime | None = None) -> None:
                     due_by_kind[kind][uid] = message
 
         expired: list[int] = []
+        expired_expo: list[str] = []
         sent: list[tuple[str, str]] = []
         for kind, payloads in due_by_kind.items():
             eligible = [sub for uid in payloads for sub in subs_by_user[uid]]
@@ -200,7 +206,16 @@ def run(now: datetime | None = None) -> None:
                     on_sent=lambda uid, notification_kind=kind: sent.append((uid, notification_kind)),
                 )
             )
+            eligible_expo = [token for uid in payloads for token in expo_by_user[uid]]
+            expired_expo.extend(
+                push.send_expo(
+                    eligible_expo,
+                    payloads,
+                    on_sent=lambda uid, notification_kind=kind: sent.append((uid, notification_kind)),
+                )
+            )
         db.delete_push_subscriptions(conn, expired)
+        db.delete_expo_push_tokens(conn, expired_expo)
         for uid, kind in set(sent):
             conn.execute(
                 """insert into public.notifications_log (user_id, kind, day)

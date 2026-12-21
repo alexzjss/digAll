@@ -350,6 +350,15 @@ def delete_push_subscriptions(conn, ids):
         conn.execute("delete from push_subscriptions where id = any(%s)", (list(ids),))
 
 
+def expo_push_tokens(conn):
+    return conn.execute("select token, user_id from public.expo_push_tokens").fetchall()
+
+
+def delete_expo_push_tokens(conn, tokens):
+    if tokens:
+        conn.execute("delete from public.expo_push_tokens where token = any(%s)", (list(tokens),))
+
+
 # ---------- músicas do digest ----------
 def music_users(conn):
     """[(id, músicas por dia)] de quem não desligou as músicas."""
