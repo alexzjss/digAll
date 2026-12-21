@@ -152,7 +152,7 @@ export function FeedCard(props: FeedCardProps) {
             >
               <View style={styles.typeCover}>
                 <Text style={[styles.typeCoverLabel, { color: accent }]}>{categoryLabels[kind].singular.toUpperCase()}</Text>
-                <Text numberOfLines={5} style={styles.typeCoverTitle}>{item.title}</Text>
+                <Text numberOfLines={2} style={styles.typeCoverTitle}>{sourceLabel(item)}</Text>
               </View>
             </LinearGradient>
           )}
@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, overflow: "hidden", position: "relative", width: "100%" },
   body: { flex: 1, overflow: "hidden" },
   bodyContent: { flex: 1, justifyContent: "flex-end", overflow: "hidden" },
-  typeCover: { flex: 1, justifyContent: "center", padding: 28 },
+  typeCover: { left: 0, maxHeight: "35%", paddingHorizontal: 28, position: "absolute", right: 0, top: "18%" },
   typeCoverLabel: { fontFamily: "Inter_600SemiBold", fontSize: 12, letterSpacing: 2, marginBottom: 20 },
   typeCoverTitle: { color: colors.text, fontFamily: "Fraunces_600SemiBold", fontSize: 34, lineHeight: 40 },
   scrim: { ...StyleSheet.absoluteFill },
