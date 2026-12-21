@@ -310,7 +310,7 @@ h1, h2, h3 { text-wrap: balance; }
 .end-inner .btn { align-self: flex-start; }
 
 .toast {
-  position: fixed; z-index: 50; left: 50%; bottom: calc(var(--nav-h) + 14px); translate: -50% 0;
+  position: fixed; z-index: 82; left: 50%; bottom: calc(var(--nav-h) + 14px); translate: -50% 0;
   width: max-content; max-width: calc(100vw - 24px);
   display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 16px; border-radius: 14px;
   background: var(--paper); color: var(--ink); font-weight: 600; font-size: 14px;
