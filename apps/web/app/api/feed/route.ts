@@ -2,8 +2,14 @@ import { CATEGORIES, type RankPolicy } from "@digall/core";
 import { NextResponse } from "next/server";
 import { authenticateRankRequest } from "@/lib/rank-auth";
 import { insertImpressions, rankPage } from "@/lib/rank-serving";
+import { corsPreflight, withCors } from "@/lib/cors";
 
 export const runtime = "nodejs";
+const methods = "POST, OPTIONS";
+
+function respond(request: Request, payload: unknown, init?: ResponseInit) {
+  return withCors(request, NextResponse.json(payload, init), methods);
+}
 
 type Body = {
   kind?: unknown;
@@ -20,17 +26,17 @@ function idList(value: unknown, limit: number): number[] | null {
 
 export async function POST(request: Request) {
   const auth = await authenticateRankRequest(request);
-  if (!auth) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+  if (!auth) return respond(request, { error: "unauthenticated" }, { status: 401 });
 
   let body: Body;
   try {
     const payload: unknown = await request.json();
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-      return NextResponse.json({ error: "bad request" }, { status: 400 });
+      return respond(request, { error: "bad request" }, { status: 400 });
     }
     body = payload as Body;
   } catch {
-    return NextResponse.json({ error: "bad request" }, { status: 400 });
+    return respond(request, { error: "bad request" }, { status: 400 });
   }
 
   const kind =
@@ -45,7 +51,7 @@ export async function POST(request: Request) {
   const sessionLikes = idList(body.session_likes, 100);
   const sessionDislikes = idList(body.session_dislikes, 100);
   if (kind === undefined || exclude === null || sessionLikes === null || sessionDislikes === null) {
-    return NextResponse.json({ error: "bad request" }, { status: 400 });
+    return respond(request, { error: "bad request" }, { status: 400 });
   }
 
   try {
@@ -58,7 +64,7 @@ export async function POST(request: Request) {
       limit: 8,
     });
     await insertImpressions(auth.client, auth.user.id, items, "feed", modelVersion);
-    return NextResponse.json(
+    return respond(request,
       items.map((item) => ({
         item_id: item.item_id,
         url: item.url,
@@ -79,6 +85,10 @@ export async function POST(request: Request) {
       })),
     );
   } catch {
-    return NextResponse.json({ error: "feed_unavailable" }, { status: 500 });
+    return respond(request, { error: "feed_unavailable" }, { status: 500 });
   }
+}
+
+export function OPTIONS(request: Request) {
+  return corsPreflight(request, methods);
 }

@@ -3,8 +3,14 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { authenticateRankRequest } from "@/lib/rank-auth";
 import { insertImpressions, rankPage } from "@/lib/rank-serving";
+import { corsPreflight, withCors } from "@/lib/cors";
 
 export const runtime = "nodejs";
+const methods = "GET, OPTIONS";
+
+function respond(request: Request, payload: unknown, init?: ResponseInit) {
+  return withCors(request, NextResponse.json(payload, init), methods);
+}
 
 type DigestRow = {
   item_id: number;
@@ -134,7 +140,7 @@ async function addRankMetadata(
 
 export async function GET(request: Request) {
   const auth = await authenticateRankRequest(request);
-  if (!auth) return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+  if (!auth) return respond(request, { error: "unauthenticated" }, { status: 401 });
 
   try {
     const { client, user } = auth;
@@ -163,7 +169,7 @@ export async function GET(request: Request) {
     const existing = await digestRows(client);
     const missing = categories.filter((kind) => !existing.some((row) => row.kind === kind));
     if (!missing.length) {
-      return NextResponse.json(await addRankMetadata(client, user.id, existing, previousActivity?.first_open ?? null));
+      return respond(request, await addRankMetadata(client, user.id, existing, previousActivity?.first_open ?? null));
     }
     const selected: { item: Awaited<ReturnType<typeof rankPage>>["items"][number]; modelVersion: string; position: number }[] = [];
 
@@ -210,8 +216,12 @@ export async function GET(request: Request) {
         await insertImpressions(client, user.id, [item], "today", modelVersion);
       }
     }
-    return NextResponse.json(await addRankMetadata(client, user.id, await digestRows(client), previousActivity?.first_open ?? null));
+    return respond(request, await addRankMetadata(client, user.id, await digestRows(client), previousActivity?.first_open ?? null));
   } catch {
-    return NextResponse.json({ error: "today_unavailable" }, { status: 500 });
+    return respond(request, { error: "today_unavailable" }, { status: 500 });
   }
+}
+
+export function OPTIONS(request: Request) {
+  return corsPreflight(request, methods);
 }
