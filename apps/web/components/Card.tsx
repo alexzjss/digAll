@@ -272,6 +272,14 @@ function Burst({ x, y }: { x: number; y: number }) {
   );
 }
 
+function PlayerCloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <button type="button" className="player-close rail-dot" onClick={onClose} aria-label="Fechar player">
+      <XIcon />
+    </button>
+  );
+}
+
 /** O vídeo ocupa a tela; tocar carrega o player youtube-nocookie. Sai da tela = para. */
 function VideoBody({ item, active, meta, social, onPlayerOpenChange }: {
   item: Item;
@@ -297,12 +305,15 @@ function VideoBody({ item, active, meta, social, onPlayerOpenChange }: {
       {social}
       <div className="video-frame">
         {show ? (
-          <iframe
-            src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
-            title={item.title}
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-          />
+          <>
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+              title={item.title}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+            />
+            <PlayerCloseButton onClose={() => setPlaying(false)} />
+          </>
         ) : (
           <button className="video-poster" onClick={() => setPlaying(true)} aria-label={`Tocar: ${item.title}`}>
             {thumb && (
@@ -370,13 +381,16 @@ function MusicBody({ item, active, onPlayerOpenChange }: {
   return (
     <div className="music-body">
       {show ? (
-        <iframe
-          className="music-player"
-          src={`https://open.spotify.com/embed/track/${id}?utm_source=generator&theme=0`}
-          title={`Spotify: ${item.title}`}
-          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-          loading="lazy"
-        />
+        <>
+          <iframe
+            className="music-player"
+            src={`https://open.spotify.com/embed/track/${id}?utm_source=generator&theme=0`}
+            title={`Spotify: ${item.title}`}
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            loading="lazy"
+          />
+          <PlayerCloseButton onClose={() => setPlaying(false)} />
+        </>
       ) : (
         <button className="music-art" onClick={() => setPlaying(true)} disabled={!id} aria-label={`Ouvir: ${item.title}, ${item.author ?? ""}`}>
           {item.image_url && coverOk && (
