@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
@@ -55,6 +55,7 @@ export function StoriesViewer({
   pauseForReading,
   userId,
   onStreakUpdate,
+  children,
 }: {
   items: FeedItem[];
   initialIndex?: number;
@@ -65,6 +66,7 @@ export function StoriesViewer({
   pauseForReading: boolean;
   userId: string | null;
   onStreakUpdate: (state: StreakState | null) => void;
+  children?: ReactNode;
 }) {
   const { height: screenHeight } = useWindowDimensions();
   const { playCue } = useRetention();
@@ -227,6 +229,7 @@ export function StoriesViewer({
           </View>
         )}
       </SafeAreaView>
+      {children}
     </Modal>
   );
 }

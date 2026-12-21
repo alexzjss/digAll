@@ -407,14 +407,6 @@ export default function HomeScreen() {
           />
         )}
       </View>
-      <ReadingSheet
-        item={readingItem}
-        onClose={() => setReadingItem(null)}
-        onOpenOriginal={openOriginalForItem}
-        userId={userId ?? ""}
-        visible={!!readingItem}
-      />
-      <ShareSheet item={shareItem} onClose={() => setShareItem(null)} userId={userId ?? ""} visible={!!shareItem} />
       {storyOpen ? (
         <StoriesViewer
           initialIndex={storyStart}
@@ -433,7 +425,28 @@ export default function HomeScreen() {
           }}
           pauseForReading={!!readingItem || !!shareItem}
           userId={userId}
-        />
+        >
+          <ReadingSheet
+            item={readingItem}
+            onClose={() => setReadingItem(null)}
+            onOpenOriginal={openOriginalForItem}
+            userId={userId ?? ""}
+            visible={!!readingItem}
+          />
+          <ShareSheet item={shareItem} onClose={() => setShareItem(null)} userId={userId ?? ""} visible={!!shareItem} />
+        </StoriesViewer>
+      ) : null}
+      {!storyOpen ? (
+        <>
+          <ReadingSheet
+            item={readingItem}
+            onClose={() => setReadingItem(null)}
+            onOpenOriginal={openOriginalForItem}
+            userId={userId ?? ""}
+            visible={!!readingItem}
+          />
+          <ShareSheet item={shareItem} onClose={() => setShareItem(null)} userId={userId ?? ""} visible={!!shareItem} />
+        </>
       ) : null}
       <Modal animationType={reduceMotion ? "none" : "fade"} onRequestClose={() => setStreakOpen(false)} transparent visible={streakOpen}>
         <View style={styles.modalBackdrop}>
