@@ -106,8 +106,10 @@ export default function Reel({ userId, items, ratings, visible, keyboard, initia
   useEffect(() => {
     if (!keyboard) return;
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
       if (
-        (e.target instanceof Element && e.target.closest("button, a, input, textarea, select, [contenteditable]")) ||
+        target?.closest("input, textarea, select, [contenteditable]") ||
+        ((e.key === "Enter" || e.key === " ") && target?.closest("button, a")) ||
         e.metaKey ||
         e.ctrlKey ||
         e.altKey
