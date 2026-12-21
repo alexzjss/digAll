@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Page } from "@/components/ui";
 import { useAuth } from "@/providers/AuthProvider";
 import { useRetention } from "@/providers/RetentionProvider";
+import { EXPO_PUSH_TOKEN_KEY } from "@/lib/push";
 import { supabase } from "@/lib/supabase";
 import { colors } from "@/theme";
 
@@ -33,8 +35,10 @@ export default function ProfileScreen() {
 
   async function signOut() {
     try {
-      if (userId) await supabase.from("expo_push_tokens").delete().eq("user_id", userId);
+      const token = await AsyncStorage.getItem(EXPO_PUSH_TOKEN_KEY);
+      if (token) await supabase.from("expo_push_tokens").delete().eq("token", token);
     } catch {}
+    await AsyncStorage.removeItem(EXPO_PUSH_TOKEN_KEY).catch(() => undefined);
     await supabase.auth.signOut();
     router.replace("/login");
   }
