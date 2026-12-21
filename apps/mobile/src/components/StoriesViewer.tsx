@@ -107,7 +107,6 @@ export function StoriesViewer({
       return;
     }
     const safeIndex = Math.max(0, next);
-    remaining.current = STORY_DURATION;
     // eslint-disable-next-line react-hooks/immutability
     progress.value = 0;
     setPlayerOpen(false);
@@ -123,6 +122,10 @@ export function StoriesViewer({
     const saved = await saveRating(supabase, userId, current, value);
     if (!saved) setRatings((state) => ({ ...state, [current.item_id]: previous }));
   }
+
+  useEffect(() => {
+    remaining.current = STORY_DURATION;
+  }, [index]);
 
   useEffect(() => {
     if (!current || paused) return;
