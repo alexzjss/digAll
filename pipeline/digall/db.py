@@ -111,12 +111,21 @@ def upsert_items(conn, items: list[Item]) -> int:
     return new
 
 
-def recent_items_missing_image(conn, days: int = 3, limit: int = 250):
-    """Notícias recentes sem miniatura: o feed é infinito, então completa o pool todo, não só o digest."""
+def recent_items_missing_image(conn, news_limit: int = 500, other_limit: int = 250):
+    """Enriquecimento em lote: até 500 notícias e um lote menor dos demais formatos."""
     return conn.execute(
-        """select id, url from items where image_url is null and kind = 'news'
-           and fetched_at > now() - make_interval(days => %s) order by fetched_at desc limit %s""",
-        (days, limit),
+        """select id, url, kind
+             from (
+               (select id, url, kind from items
+                 where image_url is null and kind = 'news'
+                 order by fetched_at desc limit %s)
+               union all
+               (select id, url, kind from items
+                 where image_url is null and kind in ('paper', 'video', 'book')
+                 order by fetched_at desc limit %s)
+             ) candidates
+            order by kind, id desc""",
+        (news_limit, other_limit),
     ).fetchall()
 
 

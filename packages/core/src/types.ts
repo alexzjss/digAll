@@ -19,6 +19,10 @@ export type Item = {
   reason?: string;
   policy?: "exploit" | "thompson" | "trending" | "developing" | "social" | "fresh";
   story_n_sources?: number;
+  pop_likes?: number | null;
+  pop_readers_24h?: number | null;
+  new_since_last_open?: boolean;
+  surprise?: boolean;
   pin?: { handle: string; name: string | null; avatar: string | null; note: string };
 };
 

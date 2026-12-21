@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { unread, UNREAD_EVENT } from "@/lib/social";
-import { Mark, PeopleIcon, SavedIcon, TodayIcon, UserIcon } from "./icons";
+import { ExploreIcon, Mark, PeopleIcon, SavedIcon, TodayIcon, UserIcon } from "./icons";
 
 const LINKS = [
   { href: "/", label: "Início", Icon: TodayIcon },
+  { href: "/explorar", label: "Explorar", Icon: ExploreIcon },
   { href: "/curtidos", label: "Curtidos", Icon: SavedIcon },
   { href: "/pessoas", label: "Pessoas", Icon: PeopleIcon },
   { href: "/perfil", label: "Perfil", Icon: UserIcon },

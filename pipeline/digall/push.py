@@ -1,4 +1,4 @@
-"""Notificação diária 'seu digest chegou' via Web Push (padrão aberto, grátis, sem serviço externo).
+"""Envio de notificações Web Push sem serviço externo.
 
 Precisa de um par de chaves VAPID: a pública vai para a Vercel (NEXT_PUBLIC_VAPID_PUBLIC_KEY) e a
 privada para os secrets do GitHub (VAPID_PRIVATE_KEY). Sem a chave privada, o envio é pulado.
@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections.abc import Callable
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +38,11 @@ def message(titles: list[str], social: tuple[int, int] | None = None) -> dict:
     }
 
 
-def send_all(subs: list[tuple], payloads: dict[str, dict]) -> list[int]:
+def send_all(
+    subs: list[tuple],
+    payloads: dict[str, dict],
+    on_sent: Callable[[str], None] | None = None,
+) -> list[int]:
     """Envia para cada inscrição; devolve os ids de inscrições expiradas (para apagar).
 
     subs: [(id, user_id, endpoint, p256dh, auth)] · payloads: {user_id: payload}
@@ -65,6 +70,8 @@ def send_all(subs: list[tuple], payloads: dict[str, dict]) -> list[int]:
                 ttl=12 * 3600,
             )
             sent += 1
+            if on_sent:
+                on_sent(str(uid))
         except WebPushException as e:
             status = getattr(e.response, "status_code", None)
             if status in (404, 410):  # inscrição revogada ou expirada

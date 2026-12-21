@@ -2,48 +2,124 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { CATEGORIES, fetchFeedPage, fetchToday, type FeedItem, type Item, type Kind, type Rating } from "@digall/core";
+import { CATEGORIES, createSurpriseCadence, fetchFeedPage, fetchToday, markDigestDone, myStreak, type FeedItem, type Item, type Kind, type Rating, type StreakState } from "@digall/core";
 import { requireUser, supabase } from "@/lib/supabase";
 import { logEvent, openOriginal, saveRating, session } from "@/lib/signals";
 import Reel from "@/components/Reel";
 import Sheet from "@/components/Sheet";
 import ShareSheet from "@/components/ShareSheet";
-import { badges as loadBadges, feedPins, type Badge } from "@/lib/social";
-import { KIND, UndoIcon } from "@/components/icons";
+import StoryViewer from "@/components/StoryViewer";
+import StreakModal from "@/components/StreakModal";
+import { badges as loadBadges, feedPins, pin as pinItem, unpin as unpinItem, type Badge } from "@/lib/social";
+import { FlameIcon, KIND, Mark, TodayIcon, UndoIcon } from "@/components/icons";
 import { ONBOARDED_KEY, labelOf, loadCatalog, norm, type Catalog } from "@/lib/keywords";
+import { useRetentionPreferences } from "@/hooks/useRetentionPreferences";
+import { playRetentionCue } from "@/lib/retention-effects";
 
-type Tab = "today" | Kind;
+type Tab = "for-you" | Kind;
+type FeedKey = "all" | Kind;
 type FeedState = { items: FeedItem[]; loading: boolean; done: boolean; error: boolean };
 const EMPTY: FeedState = { items: [], loading: false, done: false, error: false };
 const PAGE = 8;
+const STREAK_MILESTONES = [3, 7, 14, 30, 50, 100, 365];
+const emptyFeeds = (): Record<FeedKey, FeedState> => ({
+  all: { ...EMPTY, items: [] },
+  news: { ...EMPTY, items: [] },
+  paper: { ...EMPTY, items: [] },
+  video: { ...EMPTY, items: [] },
+  book: { ...EMPTY, items: [] },
+});
 
 export default function Home() {
   const [userId, setUserId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Kind[]>(CATEGORIES);
   const [needsProfile, setNeedsProfile] = useState(false);
-  const [tab, setTab] = useState<Tab>("today");
-  const [visited, setVisited] = useState<Set<Tab>>(new Set(["today"]));
+  const [timezone, setTimezone] = useState("America/Sao_Paulo");
+  const [localHour, setLocalHour] = useState(0);
+  const [tab, setTab] = useState<Tab>("for-you");
+  const [visited, setVisited] = useState<Set<Tab>>(new Set(["for-you"]));
   const [digest, setDigest] = useState<FeedItem[] | null>(null);
-  const [feeds, setFeeds] = useState<Record<Kind, FeedState>>({ news: EMPTY, paper: EMPTY, video: EMPTY, book: EMPTY });
+  const [feeds, setFeeds] = useState<Record<FeedKey, FeedState>>(emptyFeeds);
   const [ratings, setRatings] = useState<Record<number, Rating>>({});
+  const [savedItems, setSavedItems] = useState<Set<number>>(new Set());
+  const [savingItems, setSavingItems] = useState<Set<number>>(new Set());
+  const [savedItemsReady, setSavedItemsReady] = useState(false);
+  const [savedItemsError, setSavedItemsError] = useState(false);
   const [sheet, setSheet] = useState<Item | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string; undo?: () => void } | null>(null);
   const [sharing, setSharing] = useState<Item | null>(null);
   const [social, setSocial] = useState<Record<number, Badge>>({});
   const [digestAt, setDigestAt] = useState(0);
+  const [storyStart, setStoryStart] = useState(0);
+  const [storiesOpen, setStoriesOpen] = useState(false);
+  const [storyCompleted, setStoryCompleted] = useState(false);
+  const [digestSeen, setDigestSeen] = useState(false);
+  const [digestRefreshing, setDigestRefreshing] = useState(false);
+  const [streak, setStreak] = useState<StreakState | null>(null);
+  const [streakOpen, setStreakOpen] = useState(false);
   const [interests, setInterests] = useState<string[]>([]);
   const [filter, setFilter] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [milestoneCuePending, setMilestoneCuePending] = useState(false);
   const feedsRef = useRef(feeds);
   feedsRef.current = feeds;
   const digestRef = useRef<FeedItem[]>([]);
+  const digestDoneRef = useRef(false);
+  const surpriseCadence = useRef(createSurpriseCadence());
+  const surprisePending = useRef(false);
+  const { preferences, ready: preferencesReady } = useRetentionPreferences(userId);
+
+  useEffect(() => {
+    const update = () => {
+      const hour = new Intl.DateTimeFormat("en-US", { timeZone: timezone, hour: "2-digit", hourCycle: "h23" })
+        .formatToParts(new Date())
+        .find((part) => part.type === "hour")?.value;
+      setLocalHour(Number(hour ?? 0));
+    };
+    update();
+    const timer = window.setInterval(update, 60_000);
+    return () => window.clearInterval(timer);
+  }, [timezone]);
+
+  const refreshStreak = useCallback(async (uid: string) => {
+    const next = await myStreak(supabase);
+    setStreak(next);
+    if (STREAK_MILESTONES.includes(next.current)) {
+      const key = `digall.streak-milestone.${uid}`;
+      if (localStorage.getItem(key) !== String(next.current)) {
+        localStorage.setItem(key, String(next.current));
+        setStreakOpen(true);
+        setMilestoneCuePending(true);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!preferencesReady || !milestoneCuePending) return;
+    setMilestoneCuePending(false);
+    playRetentionCue(preferences, "milestone");
+  }, [milestoneCuePending, preferences, preferencesReady]);
 
   // --- sessão, perfil e digest do dia ---
   useEffect(() => {
     requireUser().then(async (uid) => {
       if (!uid) return;
       setUserId(uid);
-      const { data: p } = await supabase.from("profiles").select("about, categories, topics, about_tags, notes_tags, avoid_tags").eq("id", uid).single();
+      Promise.resolve(supabase.from("pins").select("item_id").eq("user_id", uid)).then(({ data, error }) => {
+        if (error) {
+          setSavedItemsError(true);
+          setToast({ id: Date.now(), text: "Não foi possível carregar seus itens salvos." });
+          return;
+        }
+        setSavedItems(new Set((data ?? []).map((row) => Number(row.item_id))));
+        setSavedItemsReady(true);
+      }).catch(() => {
+        setSavedItemsError(true);
+        setToast({ id: Date.now(), text: "Não foi possível carregar seus itens salvos." });
+      });
+      const { data: p } = await supabase.from("profiles").select("about, categories, topics, about_tags, notes_tags, avoid_tags, tz").eq("id", uid).single();
+      setTimezone(p?.tz ?? "America/Sao_Paulo");
+      refreshStreak(uid).catch(() => {});
       const mine: string[] = [...new Set([...(p?.topics ?? []), ...(p?.about_tags ?? []), ...(p?.notes_tags ?? [])] as string[])];
       const empty = !mine.length && !(p?.avoid_tags ?? []).length && !p?.about?.trim();
       setNeedsProfile(empty);
@@ -56,7 +132,12 @@ export default function Home() {
       const cats = CATEGORIES.filter((c) => (p?.categories ?? CATEGORIES).includes(c));
       setCategories(cats.length ? cats : CATEGORIES);
       const saved = localStorage.getItem("digall.tab") as Tab | null;
-      if (saved && (saved === "today" || cats.includes(saved))) selectTab(saved);
+      if (saved && (saved === "for-you" || cats.includes(saved))) selectTab(saved);
+      const exploreTopic = localStorage.getItem("digall.explore-topic");
+      if (exploreTopic) {
+        setFilter(exploreTopic);
+        localStorage.removeItem("digall.explore-topic");
+      }
 
       let items: FeedItem[];
       try {
@@ -73,10 +154,23 @@ export default function Home() {
       }
       digestRef.current = items;
       setDigest(items);
+      const { data: activity } = await supabase
+        .from("daily_activity")
+        .select("digest_done")
+        .eq("user_id", uid)
+        .order("day", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const seen = activity?.digest_done === true;
+      setDigestSeen(seen);
+      if (items.length > 0 && !seen) {
+        setStoryStart(0);
+        setStoriesOpen(true);
+      }
       addBadges(items);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refreshStreak]);
 
   // selo social ("Ana e +2 que você segue curtiram"): busca em lote para cada página que chega
   const addBadges = useCallback((items: Item[]) => {
@@ -90,36 +184,38 @@ export default function Home() {
   }
 
   // --- feed infinito por categoria (ranqueado no Postgres, reage às avaliações da sessão) ---
-  const inflight = useRef(new Set<Kind>());
-  const loadMore = useCallback(async (kind: Kind) => {
+  const inflight = useRef(new Set<FeedKey>());
+  const loadMore = useCallback(async (kind: FeedKey) => {
     const cur = feedsRef.current[kind];
     // trava síncrona: o efeito de abrir a aba e o "faltam poucos cards" podem disparar juntos
     if (cur.loading || cur.done || inflight.current.has(kind)) return;
     inflight.current.add(kind);
     setFeeds((f) => ({ ...f, [kind]: { ...f[kind], loading: true, error: false } }));
     const exclude = [...cur.items, ...digestRef.current].map((i) => i.item_id);
-    // em paralelo: a página ranqueada e, no máximo, 1 pin de quem você segue (≈ 1 a cada 9 cards)
     const rankedRequest = fetchFeedPage("", null, {
-      kind,
+      kind: kind === "all" ? "all" : kind,
       exclude,
       session_likes: [...session.likes],
       session_dislikes: [...session.dislikes],
     });
-    const pinsRequest = feedPins(kind, exclude, 1);
+    const pinsRequest = kind === "all" ? Promise.resolve([]) : feedPins(kind, exclude, 1);
     let page: FeedItem[] = [];
     let error = false;
     try {
       page = await rankedRequest;
     } catch {
-      const fallback = await supabase.rpc("next_items", {
-        p_kind: kind,
-        p_limit: PAGE,
-        p_exclude: exclude,
-        p_likes: [...session.likes],
-        p_dislikes: [...session.dislikes],
-      });
-      page = (fallback.data as FeedItem[]) ?? [];
-      error = !!fallback.error;
+      if (kind === "all") error = true;
+      else {
+        const fallback = await supabase.rpc("next_items", {
+          p_kind: kind,
+          p_limit: PAGE,
+          p_exclude: exclude,
+          p_likes: [...session.likes],
+          p_dislikes: [...session.dislikes],
+        });
+        page = (fallback.data as FeedItem[]) ?? [];
+        error = !!fallback.error;
+      }
     }
     const pins = await pinsRequest.catch(() => []);
     inflight.current.delete(kind);
@@ -127,6 +223,16 @@ export default function Home() {
       const at = page.findIndex((i) => i.item_id === p.item_id);
       if (at >= 0) page[at] = { ...page[at], pin: p.pin }; // o ranking já trouxe: só ganha a etiqueta
       else if (page.length) page = [...page.slice(0, 3), p, ...page.slice(3)];
+    }
+    if (kind === "all" && !error) {
+      page = page.map((item) => {
+        if (surpriseCadence.current.advance()) surprisePending.current = true;
+        if (surprisePending.current && item.policy === "thompson") {
+          surprisePending.current = false;
+          return { ...item, surprise: true };
+        }
+        return item;
+      });
     }
     if (!error) addBadges(page);
     setFeeds((f) => {
@@ -139,8 +245,9 @@ export default function Home() {
   }, [addBadges]);
 
   useEffect(() => {
-    if (userId && tab !== "today" && feeds[tab].items.length === 0 && !feeds[tab].done) loadMore(tab);
-  }, [userId, tab, feeds, loadMore]);
+    const key: FeedKey = tab === "for-you" ? "all" : tab;
+    if (userId && digest !== null && feeds[key].items.length === 0 && !feeds[key].done) loadMore(key);
+  }, [userId, tab, feeds, digest, loadMore]);
 
   // --- avaliar (com desfazer) ---
   const rate = useCallback(
@@ -153,6 +260,7 @@ export default function Home() {
       };
       apply(value, prev);
       if (value !== null) {
+        playRetentionCue(preferences, value === 1 ? "like" : "pass");
         setToast({
           id: Date.now(),
           text: value === 1 ? "Curtido. Vai para os seus curtidos." : "Passou. Vai aparecer menos disso.",
@@ -163,7 +271,7 @@ export default function Home() {
         });
       }
     },
-    [userId, ratings],
+    [userId, ratings, preferences],
   );
 
   useEffect(() => {
@@ -187,7 +295,46 @@ export default function Home() {
     setSharing(item);
   }, []);
   const closeShare = useCallback(() => setSharing(null), []);
-  const shareDone = useCallback((text: string) => setToast({ id: Date.now(), text }), []);
+  const toggleSave = useCallback(async (item: Item) => {
+    if (!userId || savingItems.has(item.item_id)) return;
+    const saved = savedItems.has(item.item_id);
+    setSavingItems((current) => new Set(current).add(item.item_id));
+    try {
+      if (saved) {
+        await unpinItem(userId, item.item_id);
+        setSavedItems((current) => {
+          const next = new Set(current);
+          next.delete(item.item_id);
+          return next;
+        });
+        setToast({ id: Date.now(), text: "Removido dos seus itens salvos." });
+      } else {
+        await pinItem(userId, item.item_id, "");
+        setSavedItems((current) => new Set(current).add(item.item_id));
+        setToast({ id: Date.now(), text: "Salvo no seu perfil; quem te segue pode ver." });
+      }
+    } catch (error) {
+      setToast({ id: Date.now(), text: `Não foi possível salvar: ${(error as Error).message}` });
+    } finally {
+      setSavingItems((current) => {
+        const next = new Set(current);
+        next.delete(item.item_id);
+        return next;
+      });
+    }
+  }, [savedItems, savingItems, userId]);
+  const shareDone = useCallback((text: string) => {
+    setToast({ id: Date.now(), text });
+    if (!sharing) return;
+    if (text.startsWith("Fixado no seu perfil")) setSavedItems((current) => new Set(current).add(sharing.item_id));
+    if (text.startsWith("Desafixado do seu perfil")) {
+      setSavedItems((current) => {
+        const next = new Set(current);
+        next.delete(sharing.item_id);
+        return next;
+      });
+    }
+  }, [sharing]);
 
   // Filtro temporário por palavra-chave (não altera o perfil): casa o rótulo, a tradução e os apelidos no texto do item.
   const filterTerms = useMemo(() => {
@@ -204,32 +351,103 @@ export default function Home() {
     [filterTerms],
   );
 
-  const tabs: Tab[] = ["today", ...categories];
-  const digestItems = (digest ?? []).filter((i) => (i.kind === "music" || categories.includes(i.kind)) && matches(i));
-  const shown = (kind: Kind) => feeds[kind].items.filter(matches);
+  const tabs: Tab[] = ["for-you", ...categories];
+  const digestItems = (digest ?? []).filter((i) => i.kind === "music" || categories.includes(i.kind));
+  const newStoriesCount = digestItems.filter((item) => item.new_since_last_open).length;
+  const shown = (kind: FeedKey) => feeds[kind].items.filter(matches);
+  const activeFeed: FeedKey = tab === "for-you" ? "all" : tab;
+
+  function openStories(index = 0) {
+    setStoryStart(Math.max(0, index));
+    setDigestAt(Math.max(0, index));
+    setStoryCompleted(digestSeen);
+    digestDoneRef.current = digestSeen;
+    setStoriesOpen(true);
+  }
+
+  async function refreshDigest() {
+    if (!userId || digestRefreshing) return;
+    setDigestRefreshing(true);
+    try {
+      const items = await fetchToday("", null);
+      digestRef.current = items;
+      setDigest(items);
+      addBadges(items);
+    } catch {
+      setToast({ id: Date.now(), text: "Não foi possível atualizar as histórias agora." });
+    } finally {
+      setDigestRefreshing(false);
+    }
+  }
+
+  const storyTouchStart = useRef<number | null>(null);
+  function startStoryPull(event: React.TouchEvent<HTMLButtonElement>) {
+    storyTouchStart.current = event.touches[0]?.clientY ?? null;
+  }
+  function endStoryPull(event: React.TouchEvent<HTMLButtonElement>) {
+    const start = storyTouchStart.current;
+    storyTouchStart.current = null;
+    const end = event.changedTouches[0]?.clientY;
+    if (start !== null && end !== undefined && end - start > 64) void refreshDigest();
+  }
+
+  const onStoryActive = useCallback((index: number) => {
+    setDigestAt(index);
+    if (index < digestItems.length || digestItems.length === 0 || digestDoneRef.current) return;
+    digestDoneRef.current = true;
+    setStoryCompleted(true);
+    playRetentionCue(preferences, "complete");
+    markDigestDone(supabase)
+      .then(() => {
+        setDigestSeen(true);
+        if (userId) return refreshStreak(userId);
+      })
+      .catch(() => setToast({ id: Date.now(), text: "Não foi possível salvar a conclusão. Tente novamente." }));
+  }, [digestItems.length, preferences, refreshStreak, userId]);
 
   // com filtro ligado, continua buscando páginas até achar itens (o feed é ranqueado, não filtrado, no servidor)
   useEffect(() => {
-    if (!userId || !filter || tab === "today") return;
-    const f = feeds[tab];
-    if (!f.loading && !f.done && !f.error && f.items.filter(matches).length < 4 && f.items.length < 160) loadMore(tab);
+    if (!userId || !filter) return;
+    const key: FeedKey = tab === "for-you" ? "all" : tab;
+    const f = feeds[key];
+    if (!f.loading && !f.done && !f.error && f.items.filter(matches).length < 4 && f.items.length < 160) loadMore(key);
   }, [userId, filter, tab, feeds, matches, loadMore]);
 
   return (
-    <main className="app" data-tab={tab}>
+    <main className="app" data-tab={activeFeed}>
       <header className="topbar">
-        {tab === "today" && digestItems.length > 0 && (
-          <ol className="story" aria-label={`Digest de hoje: item ${Math.min(digestAt + 1, digestItems.length)} de ${digestItems.length}`}>
-            {digestItems.map((it, i) => {
-              const r = ratings[it.item_id] ?? it.rating ?? null;
-              return <li key={it.item_id} className={`seg cat-${it.kind}`} data-state={i < digestAt || r !== null ? "done" : i === digestAt ? "now" : "next"} />;
-            })}
-          </ol>
-        )}
-        <nav className="tabs" role="tablist" aria-label="Categorias">
+        <div className="topline">
+          <div className="wordmark"><Mark size={25} /><span>digAll</span></div>
+          {streak && (
+            <button className={`streak-pill ${localHour >= 18 && !streak.today_done ? "is-late" : ""} ${streak.today_done ? "is-done" : ""}`} onClick={() => setStreakOpen(true)} aria-label={`Sequência de ${streak.current} dias, melhor ${streak.best}`}>
+              <span aria-hidden="true"><FlameIcon size={16} /></span><strong>{streak.current}</strong>
+              {localHour >= 18 && !streak.today_done ? <small>!</small> : <small>{streak.freezes} proteção{streak.freezes === 1 ? "" : "ões"}</small>}
+            </button>
+          )}
+        </div>
+        <div className="story-row" aria-label="Histórias de hoje">
+          <button className={`story-bubble story-bubble-today ${digestSeen ? "is-seen" : ""} ${digestRefreshing ? "is-refreshing" : ""}`} onClick={() => openStories()} onTouchStart={startStoryPull} onTouchEnd={endStoryPull} disabled={digest === null || digestItems.length === 0} aria-label={`Abrir histórias de hoje, ${newStoriesCount} novas`}>
+            <span className="story-ring"><TodayIcon size={22} /></span>
+            <span>Hoje</span>
+            <small>{digestRefreshing ? "Atualizando…" : newStoriesCount > 0 ? `${newStoriesCount} novas` : `${digestItems.length} histórias`}</small>
+          </button>
+          {categories.map((kind) => {
+            const { Icon, tab: label } = KIND[kind];
+            const count = digestItems.filter((item) => item.kind === kind).length;
+            const start = digestItems.findIndex((item) => item.kind === kind);
+            return (
+              <button key={kind} className={`story-bubble cat-${kind} ${digestSeen ? "is-seen" : ""}`} onClick={() => openStories(start < 0 ? 0 : start)} disabled={count === 0} aria-label={`Histórias de ${label}, ${count}`}>
+                <span className="story-ring"><Icon size={21} /></span>
+                <span>{label}</span>
+                <small>{count} {count === 1 ? "história" : "histórias"}</small>
+              </button>
+            );
+          })}
+        </div>
+        <nav className="tabs" role="tablist" aria-label="Seu feed">
           {tabs.map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={`tab ${t === "today" ? "" : `cat-${t}`}`} onClick={() => selectTab(t)}>
-              {t === "today" ? "Hoje" : KIND[t].tab}
+            <button key={t} role="tab" aria-selected={tab === t} className={`tab ${t === "for-you" ? "" : `cat-${t}`}`} onClick={() => selectTab(t)}>
+              {t === "for-you" ? "Para você" : KIND[t].tab}
             </button>
           ))}
         </nav>
@@ -249,41 +467,56 @@ export default function Home() {
       ) : (
         tabs.filter((t) => visited.has(t)).map((t) => (
           <div key={t} className="pane" hidden={tab !== t}>
-            {t === "today" ? (
-              <Reel
-                userId={userId}
-                items={digestItems}
-                ratings={ratings}
-                visible={tab === t && !sheet && !sharing}
-                keyboard={tab === t && !sheet && !sharing}
-                onActive={setDigestAt}
-                footer={<DigestEnd items={digestItems} ratings={ratings} needsProfile={needsProfile} categories={categories} onPick={selectTab} filtered={!!filter} onClearFilter={() => setFilter(null)} />}
-                onRate={rate}
-                onRead={read}
-                onOpen={open}
-                onShare={share}
-                badges={social}
-              />
-            ) : (
-              <Reel
-                userId={userId}
-                items={shown(t)}
-                ratings={ratings}
-                visible={tab === t && !sheet && !sharing}
-                keyboard={tab === t && !sheet && !sharing}
-                footer={<FeedEnd state={feeds[t]} kind={t} onRetry={() => loadMore(t)} onPick={selectTab} categories={categories} filtered={!!filter} onClearFilter={() => setFilter(null)} />}
-                onRate={rate}
-                onRead={read}
-                onOpen={open}
-                onShare={share}
-                badges={social}
-                onNearEnd={() => loadMore(t)}
-              />
-            )}
+            <Reel
+              userId={userId}
+              items={shown(t === "for-you" ? "all" : t)}
+              ratings={ratings}
+              savedItems={savedItems}
+              savingItems={savingItems}
+              savedItemsReady={savedItemsReady}
+              savedItemsError={savedItemsError}
+              visible={tab === t && !sheet && !sharing && !storiesOpen}
+              keyboard={tab === t && !sheet && !sharing && !storiesOpen}
+              footer={<FeedEnd state={feeds[t === "for-you" ? "all" : t]} kind={t === "for-you" ? "all" : t} onRetry={() => loadMore(t === "for-you" ? "all" : t)} onPick={selectTab} categories={categories} filtered={!!filter} onClearFilter={() => setFilter(null)} />}
+              onRate={rate}
+              onRead={read}
+              onOpen={open}
+              onSave={toggleSave}
+              onShare={share}
+              badges={social}
+              onNearEnd={() => loadMore(t === "for-you" ? "all" : t)}
+              onReveal={() => playRetentionCue(preferences, "reveal")}
+            />
           </div>
         ))
       )}
 
+      {storiesOpen && userId && (
+        <StoryViewer
+          userId={userId}
+          items={digestItems}
+          ratings={ratings}
+          savedItems={savedItems}
+          savingItems={savingItems}
+          savedItemsReady={savedItemsReady}
+          savedItemsError={savedItemsError}
+          active={digestAt}
+          initialIndex={storyStart}
+          completed={storyCompleted}
+          pauseAutoplay={!!sheet || !!sharing}
+          footer={<DigestEnd items={digestItems} ratings={ratings} needsProfile={needsProfile} categories={categories} onPick={(next) => { setStoriesOpen(false); selectTab(next); }} filtered={!!filter} onClearFilter={() => setFilter(null)} completed={storyCompleted} />}
+          badges={social}
+          onActive={onStoryActive}
+          onClose={() => setStoriesOpen(false)}
+          onRate={rate}
+          onRead={read}
+          onOpen={open}
+          onSave={toggleSave}
+          onShare={share}
+        />
+      )}
+
+      <StreakModal streak={streak} open={streakOpen} onClose={() => setStreakOpen(false)} />
       <Sheet item={sheet} onClose={() => setSheet(null)} onOpen={(i) => open(i)} onShare={(i) => { setSheet(null); share(i); }} />
       {userId && <ShareSheet userId={userId} item={sharing} onClose={closeShare} onDone={shareDone} />}
 
@@ -322,9 +555,9 @@ function CategoryLinks({ categories, onPick }: { categories: Kind[]; onPick: (t:
   );
 }
 
-function DigestEnd({ items, ratings, needsProfile, categories, onPick, filtered, onClearFilter }: {
+function DigestEnd({ items, ratings, needsProfile, categories, onPick, filtered, onClearFilter, completed }: {
   items: Item[]; ratings: Record<number, Rating>; needsProfile: boolean; categories: Kind[]; onPick: (t: Tab) => void;
-  filtered: boolean; onClearFilter: () => void;
+  filtered: boolean; onClearFilter: () => void; completed: boolean;
 }) {
   const r = (i: Item) => ratings[i.item_id] ?? i.rating ?? null;
   const rated = items.filter((i) => r(i) !== null).length;
@@ -345,7 +578,8 @@ function DigestEnd({ items, ratings, needsProfile, categories, onPick, filtered,
           </>
         ) : (
           <>
-            <h2>{rated === items.length ? "Digest de hoje: feito" : `Faltam ${items.length - rated} para fechar o dia`}</h2>
+            <p className="eyebrow">Digest de hoje</p>
+            <h2>{completed ? "Você chegou ao fim." : "Mais uma história."}</h2>
             <ul className="recap">
               {items.map((it) => (
                 <li key={it.item_id} className={`cat-${it.kind}`} data-rating={r(it) ?? 0}>
@@ -354,13 +588,12 @@ function DigestEnd({ items, ratings, needsProfile, categories, onPick, filtered,
                 </li>
               ))}
             </ul>
-            <p className="muted">
-              {liked} curtido{liked === 1 ? "" : "s"} de {items.length}. Cada nota ajusta o que chega amanhã.
-            </p>
+            <p className="muted">{liked} curtido{liked === 1 ? "" : "s"} de {items.length}. Cada nota ajuda a ajustar o próximo digest.</p>
+            {completed && <button className="btn primary" onClick={() => onPick("for-you")}>Continuar no Para você</button>}
           </>
         )}
         {needsProfile && <Link href="/perfil" className="btn primary">Contar do que você gosta</Link>}
-        <h3>Continuar por categoria</h3>
+        <h3>{completed ? "Seu próximo mergulho" : "Continuar por categoria"}</h3>
         <CategoryLinks categories={categories} onPick={onPick} />
       </div>
     </div>
@@ -368,7 +601,7 @@ function DigestEnd({ items, ratings, needsProfile, categories, onPick, filtered,
 }
 
 function FeedEnd({ state, kind, onRetry, onPick, categories, filtered, onClearFilter }: {
-  state: FeedState; kind: Kind; onRetry: () => void; onPick: (t: Tab) => void; categories: Kind[];
+  state: FeedState; kind: FeedKey; onRetry: () => void; onPick: (t: Tab) => void; categories: Kind[];
   filtered: boolean; onClearFilter: () => void;
 }) {
   if (state.error) {
@@ -392,10 +625,10 @@ function FeedEnd({ state, kind, onRetry, onPick, categories, filtered, onClearFi
   }
   return (
     <div className={`card card-end cat-${kind}`}><div className="end-inner">
-      <h2>{state.items.length ? `Acabaram ${KIND[kind].tab.toLowerCase()} por hoje` : `Ainda não há ${KIND[kind].tab.toLowerCase()}`}</h2>
-      <p className="muted">Itens novos chegam todo dia de manhã.</p>
-      <CategoryLinks categories={categories.filter((c) => c !== kind)} onPick={onPick} />
-      <button className="btn" onClick={() => onPick("today")}>Voltar ao digest</button>
+      <h2>{kind === "all" ? "Você chegou ao fim por agora" : state.items.length ? `Acabaram ${KIND[kind].tab.toLowerCase()} por hoje` : `Ainda não há ${KIND[kind].tab.toLowerCase()}`}</h2>
+      <p className="muted">Novas histórias chegam conforme as fontes são atualizadas.</p>
+      <CategoryLinks categories={categories.filter((c) => kind === "all" || c !== kind)} onPick={onPick} />
+      <button className="btn" onClick={() => onPick("for-you")}>Voltar para você</button>
     </div></div>
   );
 }

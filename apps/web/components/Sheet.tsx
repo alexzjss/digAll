@@ -1,20 +1,34 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Item } from "@digall/core";
-import { shortDate, sourceLabel } from "@/lib/signals";
+import { shortDate, sourceLabel, youtubeId } from "@/lib/signals";
 import { ExternalIcon, KIND, ShareIcon } from "./icons";
 
 /** Aba de leitura que sobe de baixo: resumo completo e link para o original. Arraste para baixo ou Esc fecha. */
 export default function Sheet({ item, onClose, onOpen, onShare }: {
   item: Item | null; onClose: () => void; onOpen: (item: Item) => void; onShare?: (item: Item) => void;
 }) {
+  const [imageStage, setImageStage] = useState(0);
+
   useEffect(() => {
     if (!item) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [item, onClose]);
+
+  useEffect(() => setImageStage(0), [item?.item_id]);
+
+  const videoId = item?.kind === "video" ? youtubeId(item.url) : null;
+  const images = [
+    item?.image_url,
+    ...(videoId ? [
+      `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
+      `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    ] : []),
+  ].filter((source, index, all): source is string => !!source && all.indexOf(source) === index);
+  const image = images[imageStage] ?? null;
 
   return (
     <AnimatePresence>
@@ -36,6 +50,17 @@ export default function Sheet({ item, onClose, onOpen, onShare }: {
             dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, info) => (info.offset.y > 120 || info.velocity.y > 600) && onClose()}
           >
+            {image && (
+              <div className="sheet-hero">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={image}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  onError={() => setImageStage((stage) => Math.min(stage + 1, images.length))}
+                />
+              </div>
+            )}
             <div className="sheet-band">
               <div className="grabber" aria-hidden="true" />
               <p className="meta">
@@ -60,7 +85,7 @@ export default function Sheet({ item, onClose, onOpen, onShare }: {
             <div className="sheet-actions">
               <button className="btn primary" onClick={() => onOpen(item)}>
                 <ExternalIcon size={18} />
-                {item.kind === "paper" ? "Abrir paper" : item.kind === "video" ? "Ver no YouTube" : item.kind === "book" ? (item.source === "gutenberg" ? "Ler o livro" : "Ver fonte") : "Abrir notícia"}
+                Abrir original
               </button>
               {onShare && <button className="btn" onClick={() => onShare(item)} aria-label="Compartilhar"><ShareIcon size={18} /></button>}
               <button className="btn" onClick={onClose}>Fechar</button>

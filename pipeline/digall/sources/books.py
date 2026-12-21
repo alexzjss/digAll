@@ -18,7 +18,6 @@ from digall.sources.feeds import UA
 
 log = logging.getLogger(__name__)
 GUTENBERG_TXT = "https://www.gutenberg.org/cache/epub/{id}/pg{id}.txt"
-GUTENBERG_COVER = "https://www.gutenberg.org/cache/epub/{id}/pg{id}.cover.medium.jpg"
 GUTENBERG_PAGE = "https://www.gutenberg.org/ebooks/{id}"
 
 _START = re.compile(r"\*\*\*\s*START OF (THE|THIS) PROJECT GUTENBERG.*?\*\*\*", re.I | re.S)
@@ -88,7 +87,6 @@ def fetch_gutenberg(cfg: dict, rng: random.Random | None = None) -> list[Item]:
                     title=book["title"],
                     summary=p,
                     author=book.get("author", ""),
-                    image_url=GUTENBERG_COVER.format(id=gid),
                 )
             )
     log.info("gutenberg: %d trechos de %d livros", len(out), len(chosen))

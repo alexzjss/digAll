@@ -4,12 +4,12 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "digAll",
     short_name: "digAll",
-    description: "Notícias, papers, vídeos e livros: um digest diário que aprende com você.",
+    description: "Feed infinito Para você e histórias diárias de notícias, papers, vídeos e livros.",
     start_url: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#0b0b0a",
-    theme_color: "#0b0b0a",
+    background_color: "#000000",
+    theme_color: "#000000",
     lang: "pt-BR",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },

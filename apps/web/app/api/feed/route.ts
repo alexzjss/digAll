@@ -74,6 +74,8 @@ export async function POST(request: Request) {
         reason: item.reason,
         policy: item.policy as RankPolicy,
         story_n_sources: item.story_n_sources ?? 1,
+        pop_likes: item.pop_likes ?? null,
+        pop_readers_24h: item.pop_readers_24h ?? null,
       })),
     );
   } catch {

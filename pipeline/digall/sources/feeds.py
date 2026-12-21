@@ -88,7 +88,7 @@ def parse_feed(url: str, source: str, kind: str, limit: int) -> list[Item]:
             summary=clean(summary),
             author=clean(e.get("author"), 200),
             published_at=_date(e),
-            image_url=entry_image(e),
+            image_url=None if kind == "video" else entry_image(e),
         )
         items.append(reddit_item(item, summary) if source.startswith("reddit:") else item)
     return items

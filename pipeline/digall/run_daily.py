@@ -1,7 +1,7 @@
 """Job diário do digAll (roda no GitHub Actions).
 
   perfis → coleta → embeddings → keywords/tópicos/histórias → interesses/bandits/LTR
-  → músicas → imagens → limpeza → push (o digest textual é criado em /api/today).
+  → músicas → imagens → limpeza.
 
 Uso:  python -m digall.run_daily [--force] [--skip-fetch]
 """
@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import yaml
 
-from digall import arms, db, enrich, interests, ltr, music, push, stories, topics
+from digall import arms, db, enrich, interests, ltr, music, stories, topics
 from digall.embed import embed, text_vector
 from digall.keywords import keyphrases
 from digall.sources import arxiv, books, feeds
@@ -123,27 +123,15 @@ def main() -> None:
         # 11) imagens
         todo = db.recent_items_missing_image(conn)
         with ThreadPoolExecutor(max_workers=16) as pool:
-            found = list(pool.map(lambda r: (r[0], enrich.og_image(r[1])), todo))
+            found = list(pool.map(lambda r: (r[0], enrich.image_for(r[2], r[1])), todo))
         for item_id, img in found:
             if img:
                 db.set_item_image(conn, item_id, img)
         conn.commit()
-        log.info("imagens completadas via og:image: %d de %d", sum(bool(i) for _, i in found), len(todo))
+        log.info("imagens enriquecidas: %d de %d", sum(bool(i) for _, i in found), len(todo))
 
         log.info("limpeza: %d itens antigos removidos", db.cleanup(conn, limits.get("keep_days", 60)))
         conn.commit()
-
-        # 13) push: o digest textual nasce sob demanda; a notificação abre a porta para /api/today.
-        subscriptions = db.push_subscriptions(conn)
-        social = db.social_summary(conn)
-        payloads = {
-            str(uid): push.message([], social.get(str(uid)))
-            for _, uid, _, _, _ in subscriptions
-        }
-        expired = push.send_all(subscriptions, payloads)
-        db.delete_push_subscriptions(conn, expired)
-        conn.commit()
-
 
 if __name__ == "__main__":
     main()

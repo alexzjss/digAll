@@ -10,6 +10,9 @@ const base = (size = 24) => ({
 export const TodayIcon = ({ size }: P) => (
   <svg {...base(size)}><path d="M4 4h3M10.5 4h3M17 4h3" /><rect x="4" y="8" width="16" height="12" rx="2.5" /><path d="M8 13h8M8 16.5h5" /></svg>
 );
+export const ExploreIcon = ({ size }: P) => (
+  <svg {...base(size)}><circle cx="12" cy="12" r="9" /><path d="m15.7 8.3-2.1 5.3-5.3 2.1 2.1-5.3z" /></svg>
+);
 export const NewsIcon = ({ size }: P) => (
   <svg {...base(size)}><path d="M4 5h12v14H6a2 2 0 0 1-2-2z" /><path d="M16 9h4v8a2 2 0 0 1-2 2h-2" /><path d="M7 9h6M7 13h6M7 16h3" /></svg>
 );
@@ -24,6 +27,9 @@ export const BookIcon = ({ size }: P) => (
 );
 export const MusicIcon = ({ size }: P) => (
   <svg {...base(size)}><path d="M9 18V6l11-2v12" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>
+);
+export const FlameIcon = ({ size }: P) => (
+  <svg {...base(size)}><path d="M12 22a7 7 0 0 1-7-7c0-3.6 2.1-6.3 4.7-8.8.4 2.3 1.4 3.5 2.6 4.3C13.5 7.6 14 4.8 13.7 2 17 5 19 8.7 19 15a7 7 0 0 1-7 7z" /><path d="M12 22a3 3 0 0 1-3-3c0-1.8 1.5-3.2 3-4.4 1.5 1.2 3 2.6 3 4.4a3 3 0 0 1-3 3z" /></svg>
 );
 export const HeartIcon = ({ size, filled }: P) => (
   <svg {...base(size)} fill={filled ? "currentColor" : "none"}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg>
@@ -68,7 +74,7 @@ export const PlayIcon = ({ size }: P) => (
   <svg {...base(size)} fill="currentColor" stroke="none"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.4-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z" /></svg>
 );
 
-/** A marca do app: três cartazes em leque (proposta "Pilha" do canvas de ícones). */
+/** A marca do app: três cartões em leque. */
 export const Mark = ({ size = 32 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="170 150 700 700" aria-hidden="true">
     <rect x="322" y="250" width="380" height="520" rx="52" fill="var(--book)" transform="rotate(-16 512 530)" />

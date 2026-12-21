@@ -1,53 +1,35 @@
 # digAll
 
-Um feed pessoal de conteúdo, no formato Reels/TikTok, com quatro categorias: **Notícias · Papers · Vídeos · Livros**.
+Feed pessoal, em tela cheia, de **Notícias · Papers · Vídeos · Livros**. O digest diário abre em stories; depois dele, o feed infinito **Para você** continua aprendendo com as reações.
 
-Todo dia chega um **digest** com 1 item de cada categoria e de 0 a 3 músicas. Depois, cada aba vira um feed infinito que aprende com as suas reações: arraste para a direita se gostou, para a esquerda se não curtiu.
+## Produto
 
-> Status: **MVP** em uso pessoal. Roda 100% em serviços gratuitos (GitHub Actions, Supabase e Vercel Hobby).
-
-## O que o MVP faz
-
-- **Digest diário**: 1 item por categoria e até 3 músicas, montado ao abrir no horário de Brasília.
-- **Feed por categoria**: abas com cards em tela cheia, que carregam mais itens ao rolar.
-- **Reação com um gesto**: gostei (→ ou ♥), não curti (← ou ✕), desfazer em 4 s.
-- **Curtidos**: tudo que você curtiu, em um só lugar.
-- **Perfil**: escolha das categorias, notificação diária e questionário inicial de interesses.
-- **Aprendizado**: o feed se ajusta ao que você curte e rejeita, com uma parte de descoberta de temas novos.
-- **PWA**: instalável no celular, com notificação push.
-
-## Fora do MVP (por enquanto)
-
-- Vida social (perfis públicos, seguir pessoas, enviar digs). O código existe, mas fica fora do escopo inicial.
-- Música com reprodução completa (depende de conta Spotify Premium).
-- Busca nos curtidos e coleções.
-
-## Telas
-
-Capturas de tela em celular (390 × 844), com **dados simulados**: usuária fictícia, itens e fontes inventados, sem nenhuma conta real.
-
-| Início (digest do dia) | Notícias (feed) | Curtidos | Perfil |
-|---|---|---|---|
-| ![Início](docs/screenshots/01-inicio.png) | ![Notícias](docs/screenshots/02-noticias.png) | ![Curtidos](docs/screenshots/03-curtidos.png) | ![Perfil](docs/screenshots/04-perfil.png) |
+- **Stories do dia:** progresso por item, resumo final e conclusão registrada somente quando o viewer chega ao fim.
+- **Para você:** feed infinito ranqueado, com abas por categoria, reações de gostei/passo e abertura do original.
+- **Sequências:** streak, proteções automáticas e marcos calculados no SQL.
+- **Descobertas:** cartões surpresa vindos da política Thompson; temas e histórias reais na página Explorar.
+- **Prova social:** curtidas, leitores e fontes usam somente contagens reais do ranking.
+- **Preferências:** sons e vibração independentes, além de notificações no horário habitual.
+- **PWA:** instalável no celular; versão web responsiva com rail fora do cartão em desktop.
 
 ## Como funciona
 
 ```
-GitHub Actions (todo dia)
-  └─ coleta conteúdo, gera embeddings, tópicos e histórias
-  └─ atualiza interesses, bandits e treina o modelo quando há dados suficientes
+GitHub Actions (job diário)
+  └─ coleta fontes, enriquece imagens, cria embeddings, tópicos e histórias
+  └─ atualiza interesses, bandits e treina/ativa LTR quando há dados suficientes
             │
             ▼
 Supabase (Postgres + pgvector, com RLS)
-  └─ rank_candidates(): recupera candidatos para cada página
+  └─ rank_candidates(): etapa 1, recuperação de candidatos
             │
             ▼
 Web app Next.js na Vercel (PWA) ou cliente Expo
-  └─ pontua com LightGBM e reordena com Thompson + MMR
+  └─ etapa 2: LightGBM estima engajamento; etapa 3: Thompson + MMR reordenam
   └─ grava impressões e motivos; as reações alimentam o próximo treino
 ```
 
-O Rank v2 tem três etapas: recuperação de candidatos no Postgres, pontuação de engajamento no LightGBM e reordenação em TypeScript com Thompson sampling e diversidade MMR. As avaliações e eventos ficam registrados como impressões para o pipeline diário treinar e ativar modelos somente quando superam o baseline.
+Um workflow horário separado envia notificações perto do horário habitual da pessoa e, às 20h locais, pode lembrar uma sequência de pelo menos três dias ainda incompleta. O envio é deduplicado e limitado a duas notificações por dia.
 
 ## Como rodar localmente
 
@@ -74,7 +56,7 @@ DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   python -m digall.run_daily --skip-fetch
 ```
 
-As variáveis que o app e o job diário leem estão em `apps/web/.env.example` e em `.github/workflows/daily.yml`.
+O workflow de notificações usa `pip install -r requirements-notify.txt` e não instala PyTorch nem sentence-transformers. As variáveis do app estão em `apps/web/.env.example`; o job diário e o horário habitual usam `DATABASE_URL` e as chaves VAPID dos secrets do GitHub Actions.
 
 ## Personalizar as fontes
 
@@ -88,7 +70,7 @@ Edite `pipeline/sources.yaml`: categorias do arXiv, feeds RSS, canais do YouTube
 | `packages/core/` | Tipos, helpers puros e acesso a dados compartilhados |
 | `pipeline/` | Coleta, embeddings, interesses, bandits e treino do ranking (Python) |
 | `pipeline/sources.yaml` | Fontes de conteúdo |
-| `.github/workflows/` | CI e job diário |
+| `.github/workflows/` | CI, job diário e notificações horárias |
 | `PRODUCT.md`, `DESIGN.md` | Produto e linguagem visual |
 
 ## Próximos passos

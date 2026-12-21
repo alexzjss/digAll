@@ -44,9 +44,6 @@ jobs:
       - name: Coletar conteúdo e atualizar o ranking
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          # opcionais: notificação diária (Web Push). Sem a chave, o envio é pulado.
-          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
-          VAPID_SUBJECT: ${{ vars.VAPID_SUBJECT }}
           # opcionais: músicas no digest. Sem as duas do Spotify, a etapa é pulada.
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
           SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}

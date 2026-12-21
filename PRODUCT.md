@@ -1,56 +1,41 @@
-# digAll
+# digAll — Produto
 
-<!-- impeccable:product-schema 1 -->
+## Visão
 
-## Platform
+digAll é um feed pessoal de notícias, papers, vídeos e livros. A tela inicial prioriza um fluxo infinito **Para você**; o digest diário é o ponto de entrada em formato de stories, com progresso e um fim claro. A pessoa pode avaliar cada item com um gesto e continuar explorando se quiser.
 
-web
+## Para quem
 
-## Users
+Leitores curiosos, de língua portuguesa, que alternam entre celular e desktop e querem acompanhar fontes e formatos diferentes sem abrir vários aplicativos. A experiência é mobile-first e todo texto da interface é em português brasileiro.
 
-One curious reader (the owner), Portuguese-speaking, who wants a short, personal daily dose of the world without opening ten apps. They use it on the phone in short gaps (commute, coffee, before sleep) and sometimes at a desktop. Their job: see one good thing of each kind today, rate it in a flick, and keep going only if they want more.
+## Ciclo principal
 
-## Product Purpose
+1. O pipeline coleta conteúdo e atualiza embeddings, tópicos, histórias e os dados de personalização.
+2. O digest aparece como histórias diárias; ao terminar o viewer, a conclusão é registrada e a sequência é atualizada.
+3. **Para você** continua em um feed infinito, com abas por categoria, ações de gostei/passo, leitura, abertura e compartilhamento.
+4. As reações e os eventos alimentam os interesses e o ranking nas próximas execuções.
 
-digAll collects news, research papers, YouTube videos and book passages every morning, ranks them against what the reader likes, and serves them as a vertical feed. Each day starts with a digest of one item per category; after that each category is an infinite feed. Success: the reader opens it daily, rates most of what they see, and the ranking visibly gets better.
+O digest tem uma conclusão real; a exploração do feed não termina. Uma sequência conta quando a pessoa vê pelo menos cinco itens ou termina as histórias. Proteções são concedidas e usadas pela lógica SQL, com limite de duas. Marcos: 3, 7, 14, 30, 50, 100 e 365 dias.
 
-## Positioning
+## Conteúdo e confiança
 
-A personal recommender that learns from explicit swipes, mixing four formats that normally live in four different apps (a news reader, arXiv, YouTube, a book of quotes) into one finite daily ritual plus an optional infinite tail. It does not optimise for time spent; the digest ends.
+- Categorias: notícias, papers, vídeos e livros; faixas de música podem aparecer no digest e não têm aba própria.
+- Imagens são metadados ou capas verificadas das fontes. Sem imagem válida, o app usa uma composição tipográfica — nunca uma foto inventada.
+- “N pessoas leram”, “N fontes”, descoberta e tendências usam metadados reais do ranking. Prova de leitura só aparece com ao menos três pessoas distintas em 24 horas.
+- O leitor controla separadamente som e vibração. Ambos começam ligados, podem ser desligados no Perfil e são sincronizados com a conta.
+- Notificações respeitam o horário habitual de abertura; a segunda mensagem do dia só é enviada para proteger uma sequência em risco.
 
-## Operating Context
+## Ranking
 
-- Daily GitHub Actions run (~6h) fetches sources, embeds them, ranks per user and writes the digest; optional web push notification.
-- Phone-first PWA, installed to the home screen; desktop with keyboard shortcuts (j/k, l/h, enter, o).
-- Gestures: vertical scroll = next item, swipe right = like, swipe left = dislike, tabs switch category.
-- Reading happens either in the in-app sheet (summary/passage) or by opening the original.
+O Rank v2 tem três etapas: recuperação de candidatos no Postgres; pontuação de engajamento com LightGBM; e reordenação no cliente compartilhado com Thompson sampling e diversidade MMR. Retenção, stories e apresentação visual não alteram constantes, ordem de features ou comportamento de ranking.
 
-## Capabilities and Constraints
+## Plataformas e dados
 
-- Next.js 15 app router, React 19, Framer Motion, Supabase (auth by magic link, Postgres + pgvector, RLS).
-- Item fields: kind (news | paper | video | book), title, summary, author, source, published_at, image_url (often missing for papers, sometimes for news), url. Videos are YouTube (thumbnail derivable from id). Books: Gutenberg passages and quote API, with cover when available.
-- Music: 1–3 Spotify tracks a day (profile setting, 0 turns it off) ride at the end of the daily digest as `kind='music'` items. They are not a category: no tab, no infinite feed, and their ratings only teach musical taste. Candidates come from Spotify search with the app's own token (no user account connection); the player is Spotify's own embed.
-- Pages: feed (Hoje + 4 categories), Curtidos (liked list), Perfil (about, topics, avoid, categories, push), Login.
-- Ratings: like / dislike / undo; events: view time, expand, click/dwell.
-- UI copy is Brazilian Portuguese.
+- PWA em Next.js 15, React 19 e Supabase/Postgres com pgvector e RLS.
+- `packages/core` guarda tipos e regras sem dependência de navegador para reutilização futura no Expo.
+- O schema Supabase fica exclusivamente no repositório privado `digAll-infra`; este repositório contém o app e o pipeline público.
+- O conteúdo real vem das fontes configuradas em `pipeline/sources.yaml`. Não há depoimentos nem métricas de uso fabricadas.
 
-## Brand Commitments
+## Acessibilidade
 
-- Name "digAll". No logo asset beyond the current 4-square mark, which may be replaced.
-- Interaction model inspired by TikTok/Reels/Instagram (user request): full-screen vertical items, side action rail, double-tap like, stories-style progress for the digest. Inspiration only: no copied branding, colours or assets of those apps.
-
-## Evidence on Hand
-
-- Real content comes only from the pipeline at runtime. No testimonials, metrics or screenshots of real usage exist; do not invent them.
-
-## Product Principles
-
-1. The digest is finite: show progress and a real end.
-2. Rating must cost one gesture and be undoable.
-3. Each format reads as itself: news as a headline over a photo, a paper as an abstract, a video as a playable frame, a book as a passage.
-4. Never fake content when an image is missing; design the empty-image state.
-5. Learning is visible: the reader understands that swipes teach the feed.
-
-## Accessibility & Inclusion
-
-Every gesture has a button and keyboard equivalent; respect prefers-reduced-motion; text contrast WCAG AA on photo backgrounds.
+Gestos têm controles visíveis e atalhos de teclado quando aplicável. O layout respeita áreas seguras de dispositivos móveis, texto permanece sobre scrims de alto contraste e `prefers-reduced-motion` desativa Ken Burns e confete. Som e vibração continuam sujeitos às preferências explícitas.

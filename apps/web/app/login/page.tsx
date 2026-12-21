@@ -75,7 +75,7 @@ function LoginForm() {
     <main className="page login">
       <div className="login-mark"><Mark size={148} /></div>
       <h1 className="login-title">digAll</h1>
-      <p className="lede">Uma notícia, um paper, um vídeo e um trecho de livro por dia, escolhidos para você.</p>
+      <p className="lede">Notícias, papers, vídeos e livros em um feed que aprende com você.</p>
 
       <button className="btn primary wide google" type="button" onClick={google} disabled={googleBusy}>
         <GoogleG /> Continuar com Google

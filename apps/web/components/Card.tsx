@@ -1,12 +1,12 @@
 "use client";
 import { useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform, animate, type MotionValue, type PanInfo } from "framer-motion";
-import type { Item, Rating } from "@digall/core";
+import { feedBadges, readerProof, type Item, type Rating } from "@digall/core";
 import { isOld, shortDate, sourceLabel, spotifyTrackId, youtubeId } from "@/lib/signals";
 import Link from "next/link";
 import { badgeText, profileUrl, type Badge } from "@/lib/social";
 import { Avatar } from "./People";
-import { ExternalIcon, HeartIcon, KIND, PinIcon, PlayIcon, ReadIcon, ShareIcon, XIcon } from "./icons";
+import { ExternalIcon, FlameIcon, HeartIcon, KIND, PinIcon, PlayIcon, ReadIcon, ShareIcon, XIcon } from "./icons";
 
 const SWIPE_PX = 110;
 const SWIPE_VELOCITY = 650;
@@ -19,17 +19,19 @@ type Props = {
   onRate: (value: Rating) => void;
   onRead: () => void;
   onOpen: () => void;
+  onSave?: () => void;
   onShare: () => void;
+  onReveal?: () => void;
+  saved?: boolean;
+  saving?: boolean;
+  saveReady?: boolean;
+  saveLoadError?: boolean;
   /** Quem você segue e curtiu este dig (selo social). */
   badge?: Badge;
 };
 
-/**
- * Um item em tela cheia, como um cartaz de feira: a manchete em tinta preta sobre a cor da categoria
- * (ou sobre a foto, numa faixa de cartaz). Arrastar para a direita = gostei, para a esquerda = passo,
- * toque duplo = gostei. Os botões da lateral fazem o mesmo.
- */
-export default function Card({ item, rating, active, onRate, onRead, onOpen, onShare, badge }: Props) {
+/** Item visual em tela cheia com gestos de avaliação e ações acessíveis. */
+export default function Card({ item, rating, active, onRate, onRead, onOpen, onSave, onShare, onReveal, saved = false, saving = false, saveReady = true, saveLoadError = false, badge }: Props) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-300, 0, 300], [-6, 0, 6]);
   const like = useTransform(x, [24, SWIPE_PX], [0, 1], { clamp: true });
@@ -40,9 +42,10 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen, onS
   const dragged = useRef(false);
   const readTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const root = useRef<HTMLElement>(null);
+  const [revealed, setRevealed] = useState(!item.surprise);
 
   const photo = (item.kind === "news" || item.kind === "paper") && !!item.image_url && !imgFailed;
-  const surface = photo ? "photo" : "placard";
+  const surface = photo || (item.kind === "book" && item.image_url) ? "photo" : "type";
 
   function onDragEnd(_: unknown, info: PanInfo) {
     const dx = info.offset.x;
@@ -74,15 +77,16 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen, onS
   const social = <SocialTag item={item} badge={badge} />;
   const date = item.kind !== "book" && item.kind !== "music" ? shortDate(item.published_at) : "";
   const meta = (
-    <>
-      {item.reason && <p className="reason">{item.reason}</p>}
+    <div className="card-meta">
+      {item.reason && <p className="reason"><span aria-hidden="true">✦</span>{item.reason}</p>}
       <p className="meta">
+        <span className={`meta-kind cat-${item.kind}`}>{KIND[item.kind].label}</span>
         <span className="meta-source">{item.kind === "video" && item.author ? item.author : sourceLabel(item)}</span>
         {date && <><span aria-hidden="true">·</span><time className={isOld(item) ? "old" : ""}>{date}</time></>}
-        {item.policy === "developing" && <span className="sticker">{item.story_n_sources ?? 1} fontes</span>}
-        {item.explore && <span className="sticker" title="Fora do seu padrão: ajuda o modelo a descobrir novos gostos">descoberta</span>}
+        {feedBadges(item).map((badge) => <span key={badge.kind} className={`sticker sticker-${badge.kind}`}>{badge.kind === "developing" ? <><i className="live-dot" aria-hidden="true" />Ao vivo · </> : badge.kind === "trending" ? <FlameIcon size={12} /> : "✦ "}{badge.text}</span>)}
       </p>
-    </>
+      {readerProof(item.pop_readers_24h) && <p className="reader-proof">{readerProof(item.pop_readers_24h)}</p>}
+    </div>
   );
 
   return (
@@ -91,13 +95,14 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen, onS
       className={`card card-${item.kind}`}
       data-surface={surface}
       data-rating={rating ?? 0}
+      data-active={active}
       aria-roledescription="item"
       aria-label={`${KIND[item.kind].label}: ${item.title}`}
     >
       <motion.div
         className="card-drag"
         style={{ x, rotate }}
-        drag="x"
+        drag={item.surprise && !revealed ? false : "x"}
         dragDirectionLock
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.85}
@@ -106,30 +111,50 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen, onS
         onDragEnd={onDragEnd}
         onTap={onTap}
       >
-        {item.kind === "video" ? (
-          <VideoBody item={item} active={active} meta={meta} social={social} />
-        ) : item.kind === "book" ? (
-          <BookBody item={item} social={social} />
-        ) : item.kind === "music" ? (
-          <MusicBody item={item} active={active} />
-        ) : photo ? (
-          <div className="photo-body">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="photo" src={item.image_url!} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setImgFailed(true)} draggable={false} />
-            <div className="caption" data-read>
+        <div className={`card-scene ${item.surprise && !revealed ? "card-scene-blurred" : ""}`} aria-hidden={item.surprise && !revealed}>
+          {item.kind === "video" ? (
+            <VideoBody item={item} active={active} meta={meta} social={social} />
+          ) : item.kind === "book" ? (
+            <BookBody item={item} active={active} meta={meta} social={social} />
+          ) : item.kind === "music" ? (
+            <MusicBody item={item} active={active} />
+          ) : photo ? (
+            <div className="photo-body">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="photo card-visual" src={item.image_url!} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setImgFailed(true)} draggable={false} />
+              <div className="caption" data-read>
+                {social}
+                <p className="eyebrow">{KIND[item.kind].label}</p>
+                <h2 className="tag-title">{item.title}</h2>
+                {item.summary && <p className="summary">{item.summary}</p>}
+                {meta}
+              </div>
+            </div>
+          ) : (
+            <div className="placard-body" data-read>
               {social}
-              <h2 className="tag-title">{item.title}</h2>
+              <p className="eyebrow">{KIND[item.kind].label}</p>
+              <h2 className={`title ${titleSize(item.title)}`}>{item.title}</h2>
               {item.summary && <p className="summary">{item.summary}</p>}
+              {item.author && item.kind === "paper" && <p className="byline">{item.author}</p>}
               {meta}
             </div>
-          </div>
-        ) : (
-          <div className="placard-body" data-read>
-            {social}
-            <h2 className={`title ${titleSize(item.title)}`}>{item.title}</h2>
-            {item.summary && <p className="summary">{item.summary}</p>}
-            {item.author && item.kind === "paper" && <p className="byline">{item.author}</p>}
-            {meta}
+          )}
+        </div>
+
+        {item.surprise && !revealed && (
+          <div className="surprise-reveal">
+            <span className="surprise-spark" aria-hidden="true">✦</span>
+            <p>Uma descoberta para você</p>
+            <button
+              className="surprise-button"
+              onClick={() => {
+                setRevealed(true);
+                onReveal?.();
+              }}
+            >
+              Revelar surpresa
+            </button>
           </div>
         )}
 
@@ -141,13 +166,20 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen, onS
         {bursts.map((b) => <Burst key={b.id} x={b.x} y={b.y} />)}
       </AnimatePresence>
 
-      <div className="rail" role="group" aria-label="Ações">
+      {(!item.surprise || revealed) && <div className="rail" role="group" aria-label="Ações">
+        <SourceAvatar item={item} onOpen={onOpen} />
         <button className={`rail-btn like ${rating === 1 ? "on" : ""}`} onClick={() => onRate(rating === 1 ? null : 1)} aria-pressed={rating === 1} title="Gostei (→)">
           <span className="rail-dot"><HeartIcon filled={rating === 1} /></span><span>Gostei</span>
+          {item.pop_likes != null && <span className="rail-count">{item.pop_likes.toLocaleString("pt-BR")}</span>}
         </button>
         <button className={`rail-btn nope ${rating === -1 ? "on" : ""}`} onClick={() => onRate(rating === -1 ? null : -1)} aria-pressed={rating === -1} title="Passo (←)">
           <span className="rail-dot"><XIcon /></span><span>Passo</span>
         </button>
+        {onSave && (
+          <button className={`rail-btn save ${saved ? "on" : ""}`} onClick={onSave} disabled={!saveReady || saveLoadError || saving} aria-pressed={saved} title={saveLoadError ? "Não foi possível carregar seus itens salvos" : saved ? "Remover do seu perfil" : "Salvar no seu perfil"}>
+            <span className="rail-dot"><PinIcon filled={saved} /></span><span>{saveLoadError ? "Indisponível" : !saveReady ? "Carregando…" : saving ? "Salvando…" : saved ? "Salvo" : "Salvar"}</span>
+          </button>
+        )}
         {item.kind !== "music" && (
           <button className="rail-btn" onClick={onRead} title="Ler (Enter)">
             <span className="rail-dot"><ReadIcon /></span><span>Ler</span>
@@ -159,13 +191,13 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen, onS
         <button className="rail-btn" onClick={onShare} title="Compartilhar (S)">
           <span className="rail-dot"><ShareIcon /></span><span>Enviar</span>
         </button>
-      </div>
+      </div>}
     </article>
   );
 }
 
 /**
- * Etiqueta social no topo do cartaz: "Fixado por @ana" com a nota dela, ou "Ana e +2 que você segue curtiram".
+ * Etiqueta social no topo do cartão: "Fixado por @ana" com a nota dela, ou "Ana e +2 que você segue curtiram".
  * O nome leva ao perfil da pessoa.
  */
 function SocialTag({ item, badge }: { item: Item; badge?: Badge }) {
@@ -198,9 +230,31 @@ function SocialTag({ item, badge }: { item: Item; badge?: Badge }) {
 /** Manchetes longas, ou com palavras longas (comuns em papers), descem um degrau para caber sem cortar. */
 function titleSize(t: string) {
   const longest = Math.max(...t.split(/\s+/).map((w) => w.length));
-  if (t.length > 90 || longest > 14) return "title-long";
-  if (t.length > 55 || longest > 11) return "title-mid";
-  return "";
+  if (t.length > 90 || longest > 14) return "sm";
+  if (t.length > 55 || longest > 11) return "md";
+  return "lg";
+}
+
+function SourceAvatar({ item, onOpen }: { item: Item; onOpen: () => void }) {
+  const [failed, setFailed] = useState(false);
+  let domain = "";
+  try {
+    domain = new URL(item.url).hostname;
+  } catch {
+    domain = "";
+  }
+  const source = sourceLabel(item);
+  return (
+    <button className="rail-btn rail-source" onClick={onOpen} aria-label={`Abrir fonte ${source}`} title={`Fonte: ${source}`}>
+      <span className="rail-source-avatar">
+        {domain && !failed ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`} alt="" onError={() => setFailed(true)} />
+        ) : <span aria-hidden="true">{source.slice(0, 1).toLocaleUpperCase("pt-BR")}</span>}
+      </span>
+      <span>Fonte</span>
+    </button>
+  );
 }
 
 /** O carimbo do swipe: um círculo de caneta em volta de GOSTEI, ou um risco atravessando PASSO. */
@@ -232,11 +286,16 @@ function Burst({ x, y }: { x: number; y: number }) {
   );
 }
 
-/** Vídeo: o quadro 16:9 dentro do cartaz rosa; tocar abre o player embutido (youtube-nocookie). Sai da tela = para. */
+/** O vídeo ocupa a tela; tocar carrega o player youtube-nocookie. Sai da tela = para. */
 function VideoBody({ item, active, meta, social }: { item: Item; active: boolean; meta: React.ReactNode; social: React.ReactNode }) {
   const [playing, setPlaying] = useState(false);
+  const [thumbStage, setThumbStage] = useState(item.image_url ? 0 : 1);
   const id = youtubeId(item.url);
-  const thumb = item.image_url || (id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null);
+  const thumb = !id || thumbStage >= 3
+    ? item.image_url && thumbStage === 0 ? item.image_url : null
+    : thumbStage === 0
+      ? item.image_url
+      : `https://i.ytimg.com/vi/${id}/${thumbStage === 1 ? "maxresdefault" : "hqdefault"}.jpg`;
   const show = playing && active && id;
   return (
     <div className="video-body">
@@ -253,7 +312,7 @@ function VideoBody({ item, active, meta, social }: { item: Item; active: boolean
           <button className="video-poster" onClick={() => setPlaying(true)} aria-label={`Tocar: ${item.title}`}>
             {thumb && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={thumb} alt="" draggable={false} />
+              <img src={thumb} alt="" draggable={false} onError={() => setThumbStage((stage) => Math.min(stage + 1, 3))} />
             )}
             <span className="play"><PlayIcon size={30} /></span>
           </button>
@@ -267,36 +326,35 @@ function VideoBody({ item, active, meta, social }: { item: Item; active: boolean
   );
 }
 
-/** Livro: o trecho é o cartaz. O corpo do texto acompanha o comprimento do trecho. */
-function BookBody({ item, social }: { item: Item; social: React.ReactNode }) {
+/** Livro: o trecho é a capa tipográfica. O corpo do texto acompanha o comprimento do trecho. */
+function BookBody({ item, active, meta, social }: { item: Item; active: boolean; meta: React.ReactNode; social: React.ReactNode }) {
   const text = item.summary ?? item.title;
   const size = text.length < 120 ? "xl" : text.length < 260 ? "lg" : text.length < 420 ? "md" : "sm";
   const [coverOk, setCoverOk] = useState(true);
   const isQuote = item.source === "zenquotes";
   return (
-    <div className="book-body" data-read>
-      {social}
-      <blockquote className={`quote quote-${size}`}>
-        <p>“{text}”</p>
-      </blockquote>
-      {item.reason && <p className="reason">{item.reason}</p>}
-      <footer className="book-meta">
-        {item.image_url && coverOk && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="cover" src={item.image_url} alt="" onError={() => setCoverOk(false)} draggable={false} />
-        )}
-        <p>
+    <div className={`book-body ${item.image_url && coverOk ? "book-has-cover" : "book-type-cover"}`} data-read>
+      {item.image_url && coverOk && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className={`book-cover card-visual ${active ? "book-cover-active" : ""}`} src={item.image_url} alt="" onError={() => setCoverOk(false)} draggable={false} />
+      )}
+      <div className="book-shade" />
+      <div className="book-copy">
+        {social}
+        <p className="eyebrow">{isQuote ? "Citação" : "Livro"}</p>
+        <blockquote className={`quote quote-${size}`}><p>“{text}”</p></blockquote>
+        <div className="book-meta">
           <strong>{item.author}</strong>
-          {isQuote ? <span>citação · ZenQuotes</span> : <em>{item.title}</em>}
-          {item.explore && <span className="sticker">descoberta</span>}
-        </p>
-      </footer>
+          {isQuote ? <span>ZenQuotes</span> : <em>{item.title}</em>}
+        </div>
+        {meta}
+      </div>
     </div>
   );
 }
 
 /**
- * Música: a capa do álbum no cartaz laranja. Tocar abre o player do Spotify (só então carrega o iframe, como no
+ * Música: a capa do álbum ocupa o cartão. Tocar abre o player do Spotify (só então carrega o iframe, como no
  * vídeo): quem está logado no Spotify com Premium neste navegador ouve a faixa inteira; os demais, um trecho de 30 s.
  * Sai da tela = descarrega o player e a música para.
  */

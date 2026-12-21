@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CATEGORIES, type Kind } from "@digall/core";
 import { requireUser, supabase } from "@/lib/supabase";
+import { useRetentionPreferences } from "@/hooks/useRetentionPreferences";
 import { disablePush, enablePush, pushStatus, type PushStatus } from "@/lib/push";
 import { KIND } from "@/components/icons";
 import KeywordPicker, { type Blocked } from "@/components/KeywordPicker";
@@ -18,8 +19,8 @@ const PUSH_TEXT: Record<PushStatus, string> = {
   unconfigured: "Notificações ainda não configuradas no servidor (falta a chave VAPID).",
   "ios-install": "No iPhone, adicione o digAll à tela inicial (Compartilhar → Adicionar à Tela de Início) e abra por lá para ativar.",
   denied: "As notificações estão bloqueadas nas configurações do navegador.",
-  off: "Receba um aviso quando o digest do dia estiver pronto (por volta das 6h).",
-  on: "Ativadas neste aparelho. Você recebe um aviso quando o digest do dia ficar pronto.",
+  off: "Receba um aviso no horário em que você costuma abrir o digAll.",
+  on: "Ativadas neste aparelho. O aviso chega perto do seu horário habitual.",
 };
 
 export default function Perfil() {
@@ -37,6 +38,7 @@ export default function Perfil() {
   const [pushBusy, setPushBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [musicPerDay, setMusicPerDay] = useState(2);
+  const { preferences, setPreference, error: preferencesError } = useRetentionPreferences(uid);
 
   useEffect(() => {
     loadCatalog().then(setCatalog).catch(() => setCatalogError(true));
@@ -178,6 +180,18 @@ export default function Perfil() {
             ))}
           </div>
           <p className="hint">Para ouvir a música inteira, esteja logado no Spotify Premium neste navegador. Sem isso, o player toca um trecho de 30 s.</p>
+        </fieldset>
+
+        <fieldset className="group">
+          <legend>Som e vibração</legend>
+          <p className="hint">Sinais sutis acompanham curtidas, descobertas e a conclusão das histórias. Você controla cada um separadamente.</p>
+          <button type="button" className={`switch ${preferences.soundOn ? "on" : ""}`} aria-pressed={preferences.soundOn} onClick={() => void setPreference("soundOn", !preferences.soundOn).catch((error) => setStatus(`Erro ao salvar preferência: ${(error as Error).message}`))}>
+            <span><strong>Sons sutis</strong><small>Toques curtos durante a navegação.</small></span><i aria-hidden="true" />
+          </button>
+          <button type="button" className={`switch ${preferences.hapticsOn ? "on" : ""}`} aria-pressed={preferences.hapticsOn} onClick={() => void setPreference("hapticsOn", !preferences.hapticsOn).catch((error) => setStatus(`Erro ao salvar preferência: ${(error as Error).message}`))}>
+            <span><strong>Vibração</strong><small>Retorno tátil quando disponível neste aparelho.</small></span><i aria-hidden="true" />
+          </button>
+          {preferencesError && <p className="hint" role="status">A preferência ficou salva neste aparelho, mas não sincronizou com seu perfil.</p>}
         </fieldset>
 
         <fieldset className="group">
