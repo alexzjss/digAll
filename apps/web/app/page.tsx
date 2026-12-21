@@ -30,6 +30,19 @@ const emptyFeeds = (): Record<FeedKey, FeedState> => ({
   book: { ...EMPTY, items: [] },
 });
 
+function localDayKey(timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === "year")?.value ?? "";
+  const month = parts.find((part) => part.type === "month")?.value ?? "";
+  const day = parts.find((part) => part.type === "day")?.value ?? "";
+  return `${year}-${month}-${day}`;
+}
+
 export default function Home() {
   const [userId, setUserId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Kind[]>(CATEGORIES);
@@ -53,7 +66,7 @@ export default function Home() {
   const [storyStart, setStoryStart] = useState(0);
   const [storiesOpen, setStoriesOpen] = useState(false);
   const [storyCompleted, setStoryCompleted] = useState(false);
-  const [digestSeen, setDigestSeen] = useState(false);
+  const [digestSeenDay, setDigestSeenDay] = useState<string | null>(null);
   const [digestRefreshing, setDigestRefreshing] = useState(false);
   const [streak, setStreak] = useState<StreakState | null>(null);
   const [streakOpen, setStreakOpen] = useState(false);
@@ -67,6 +80,7 @@ export default function Home() {
   const surpriseCadence = useRef(createSurpriseCadence());
   const surprisePending = useRef(false);
   const { preferences, ready: preferencesReady } = useRetentionPreferences(userId);
+  const digestSeen = digestSeenDay === localDayKey(timezone);
 
   useEffect(() => {
     const update = () => {
@@ -117,7 +131,8 @@ export default function Home() {
         setToast({ id: Date.now(), text: "Não foi possível carregar seus itens salvos." });
       });
       const { data: p } = await supabase.from("profiles").select("about, categories, topics, about_tags, notes_tags, avoid_tags, tz").eq("id", uid).single();
-      setTimezone(p?.tz ?? "America/Sao_Paulo");
+      const profileTimezone = p?.tz ?? "America/Sao_Paulo";
+      setTimezone(profileTimezone);
       refreshStreak(uid).catch(() => {});
       const mine: string[] = [...new Set([...(p?.topics ?? []), ...(p?.about_tags ?? []), ...(p?.notes_tags ?? [])] as string[])];
       const empty = !mine.length && !(p?.avoid_tags ?? []).length && !p?.about?.trim();
@@ -158,14 +173,14 @@ export default function Home() {
       setDigest(items);
       const { data: activity } = await supabase
         .from("daily_activity")
-        .select("digest_done")
+        .select("day,digest_done")
         .eq("user_id", uid)
         .order("day", { ascending: false })
         .limit(1)
         .maybeSingle();
-      const seen = activity?.digest_done === true;
-      setDigestSeen(seen);
-      if (items.length > 0 && !seen) {
+      const seenDay = activity?.digest_done === true && activity.day === localDayKey(profileTimezone) ? activity.day : null;
+      setDigestSeenDay(seenDay);
+      if (items.length > 0 && !seenDay) {
         setStoryStart(0);
         setStoriesOpen(true);
       }
@@ -368,8 +383,9 @@ export default function Home() {
   function openStories(index = 0) {
     setStoryStart(Math.max(0, index));
     setDigestAt(Math.max(0, index));
-    setStoryCompleted(digestSeen);
-    digestDoneRef.current = digestSeen;
+    const seenToday = digestSeenDay === localDayKey(timezone);
+    setStoryCompleted(seenToday);
+    digestDoneRef.current = seenToday;
     setStoriesOpen(true);
   }
 
@@ -407,11 +423,11 @@ export default function Home() {
     playRetentionCue(preferences, "complete");
     markDigestDone(supabase)
       .then(() => {
-        setDigestSeen(true);
+        setDigestSeenDay(localDayKey(timezone));
         if (userId) return refreshStreak(userId);
       })
       .catch(() => setToast({ id: Date.now(), text: "Não foi possível salvar a conclusão. Tente novamente." }));
-  }, [digestItems.length, preferences, refreshStreak, userId]);
+  }, [digestItems.length, preferences, refreshStreak, timezone, userId]);
 
   // com filtro ligado, continua buscando páginas até achar itens (o feed é ranqueado, não filtrado, no servidor)
   useEffect(() => {
