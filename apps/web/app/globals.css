@@ -1024,6 +1024,7 @@ textarea::placeholder, input::placeholder { color: var(--paper-3); }
   .card-drag { border-radius: 0; }
   .caption, .video-text, .book-copy { bottom: 30px; }
   .rail { right: -72px; bottom: 16px; }
+  .story-viewer .rail, .dig-page .rail { right: 10px; }
   .placard-body { padding-bottom: 36px; }
   .card-end { padding: 38px 24px; }
   .story-viewer .card { height: min(100dvh, 900px); }
