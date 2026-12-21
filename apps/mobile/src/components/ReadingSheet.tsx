@@ -29,6 +29,7 @@ export function ReadingSheet({
   const [busy, setBusy] = useState(false);
   const reduceMotion = useReducedMotion();
   const itemId = item?.item_id;
+  const saveReady = itemId != null && saveState.itemId === itemId && !saveState.error;
   const saved = itemId != null && saveState.itemId === itemId && saveState.saved;
   const saveError = itemId != null && saveState.itemId === itemId && saveState.error;
 
@@ -51,7 +52,7 @@ export function ReadingSheet({
   const accent = categoryColors[item.kind];
 
   async function toggleSave() {
-    if (!item) return;
+    if (!item || !saveReady) return;
     setBusy(true);
     try {
       if (saved) await unpin(supabase, userId, item.item_id);
@@ -89,7 +90,7 @@ export function ReadingSheet({
             {item.summary ? <Text style={styles.summary}>{item.summary}</Text> : null}
             {item.reason ? <Text style={styles.reason}>{item.reason}</Text> : null}
             <View style={styles.actions}>
-              <ActionButton disabled={busy} label={saved ? "Salvo" : "Salvar"} onPress={() => void toggleSave()} secondary={!saved} />
+              <ActionButton disabled={busy || !saveReady} label={saved ? "Salvo" : "Salvar"} onPress={() => void toggleSave()} secondary={!saved} />
               <ActionButton label="Abrir original" onPress={() => onOpenOriginal(item)} />
             </View>
             {saveError ? <Text style={styles.saveError}>Não foi possível atualizar seus itens salvos.</Text> : null}
