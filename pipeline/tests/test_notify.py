@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from digall.notify import (
     DEFAULT_MINUTE,
     circular_median,
+    digest_reading_day,
     digest_slot,
     due_notifications,
     preferred_minute,
@@ -33,6 +34,18 @@ def test_digest_is_sent_only_at_preferred_slot_when_not_opened_or_sent():
     assert due_notifications(at_slot, None, {"streak_reminder"}, 0, False, preferred) == []
     assert due_notifications(at_slot, at_slot, set(), 0, False, preferred) == []
     assert due_notifications(at_slot.replace(hour=8), None, set(), 0, False, preferred) == []
+
+
+def test_midnight_digest_uses_next_reading_day_after_an_earlier_evening_open():
+    preferred = 5
+    at_slot = datetime(2025, 1, 1, 23, 5)
+    earlier_evening_open = datetime(2025, 1, 1, 20, 30)
+    reading_day = digest_reading_day(at_slot, preferred)
+    first_open = earlier_evening_open if earlier_evening_open.date() == reading_day else None
+
+    assert digest_slot(preferred) == 23
+    assert reading_day == date(2025, 1, 2)
+    assert due_notifications(at_slot, first_open, set(), 0, False, preferred) == ["digest"]
 
 
 def test_twenty_hour_reminder_requires_three_day_streak_and_incomplete_day():

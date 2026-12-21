@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import os
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from digall import db, push
@@ -39,6 +39,13 @@ def preferred_minute(first_opens: list[datetime], timezone_name: str) -> int:
 
 def digest_slot(preferred: int) -> int:
     return ((preferred - 10) % 1440) // 60
+
+
+def digest_reading_day(local_now: datetime, preferred: int) -> date:
+    day = local_now.date()
+    if preferred < 10 and local_now.hour == digest_slot(preferred):
+        return day + timedelta(days=1)
+    return day
 
 
 def due_notifications(
@@ -155,7 +162,8 @@ def run(now: datetime | None = None) -> None:
             uid = str(user_id)
             tz = _timezone(timezone_name)
             local_now = now.astimezone(tz)
-            day = local_now.date()
+            preferred = preferred_minute(opens_by_user[uid], timezone_name)
+            day = digest_reading_day(local_now, preferred)
             days_by_user[uid] = day
             activity = conn.execute(
                 "select first_open from public.daily_activity where user_id = %s and day = %s",
@@ -167,7 +175,6 @@ def run(now: datetime | None = None) -> None:
                 (user_id, day),
             ).fetchall()
             sent_kinds = {row[0] for row in sent_rows}
-            preferred = preferred_minute(opens_by_user[uid], timezone_name)
             streak = _streak_for_user(conn, uid) if local_now.hour == 20 else {"current": 0, "today_done": False}
             due = due_notifications(
                 local_now,
