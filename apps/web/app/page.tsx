@@ -12,7 +12,7 @@ import StoryViewer from "@/components/StoryViewer";
 import StreakModal from "@/components/StreakModal";
 import { badges as loadBadges, feedPins, pin as pinItem, unpin as unpinItem, type Badge } from "@/lib/social";
 import { FlameIcon, KIND, Mark, TodayIcon, UndoIcon } from "@/components/icons";
-import { ONBOARDED_KEY, labelOf, loadCatalog, norm, type Catalog } from "@/lib/keywords";
+import { ACTIVE_TOPIC_KEY, ONBOARDED_KEY, loadCatalog, norm, type Catalog } from "@/lib/keywords";
 import { useRetentionPreferences } from "@/hooks/useRetentionPreferences";
 import { playRetentionCue } from "@/lib/retention-effects";
 
@@ -57,7 +57,6 @@ export default function Home() {
   const [digestRefreshing, setDigestRefreshing] = useState(false);
   const [streak, setStreak] = useState<StreakState | null>(null);
   const [streakOpen, setStreakOpen] = useState(false);
-  const [interests, setInterests] = useState<string[]>([]);
   const [filter, setFilter] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [milestoneCuePending, setMilestoneCuePending] = useState(false);
@@ -123,7 +122,6 @@ export default function Home() {
       const mine: string[] = [...new Set([...(p?.topics ?? []), ...(p?.about_tags ?? []), ...(p?.notes_tags ?? [])] as string[])];
       const empty = !mine.length && !(p?.avoid_tags ?? []).length && !p?.about?.trim();
       setNeedsProfile(empty);
-      setInterests(mine);
       if (mine.length) loadCatalog().then(setCatalog).catch(() => {});
       if (empty && !localStorage.getItem(ONBOARDED_KEY)) {
         window.location.href = "/bem-vindo";
@@ -137,6 +135,10 @@ export default function Home() {
       if (exploreTopic) {
         setFilter(exploreTopic);
         localStorage.removeItem("digall.explore-topic");
+        localStorage.setItem(ACTIVE_TOPIC_KEY, exploreTopic);
+      } else {
+        const activeTopic = localStorage.getItem(ACTIVE_TOPIC_KEY);
+        if (activeTopic) setFilter(activeTopic);
       }
 
       let items: FeedItem[];
@@ -181,6 +183,12 @@ export default function Home() {
     setTab(t);
     setVisited((v) => (v.has(t) ? v : new Set(v).add(t)));
     localStorage.setItem("digall.tab", t);
+  }
+
+  function clearFilter() {
+    setFilter(null);
+    localStorage.removeItem(ACTIVE_TOPIC_KEY);
+    localStorage.removeItem("digall.explore-topic");
   }
 
   // --- feed infinito por categoria (ranqueado no Postgres, reage às avaliações da sessão) ---
@@ -451,15 +459,6 @@ export default function Home() {
             </button>
           ))}
         </nav>
-        {interests.length > 0 && (
-          <div className="kwfilter" role="group" aria-label="Filtrar por tema">
-            {interests.map((v) => (
-              <button key={v} type="button" aria-pressed={filter === v} onClick={() => setFilter(filter === v ? null : v)}>
-                {labelOf(catalog, v)}
-              </button>
-            ))}
-          </div>
-        )}
       </header>
 
       {!userId || digest === null ? (
@@ -471,17 +470,12 @@ export default function Home() {
               userId={userId}
               items={shown(t === "for-you" ? "all" : t)}
               ratings={ratings}
-              savedItems={savedItems}
-              savingItems={savingItems}
-              savedItemsReady={savedItemsReady}
-              savedItemsError={savedItemsError}
               visible={tab === t && !sheet && !sharing && !storiesOpen}
               keyboard={tab === t && !sheet && !sharing && !storiesOpen}
-              footer={<FeedEnd state={feeds[t === "for-you" ? "all" : t]} kind={t === "for-you" ? "all" : t} onRetry={() => loadMore(t === "for-you" ? "all" : t)} onPick={selectTab} categories={categories} filtered={!!filter} onClearFilter={() => setFilter(null)} />}
+              footer={<FeedEnd state={feeds[t === "for-you" ? "all" : t]} kind={t === "for-you" ? "all" : t} onRetry={() => loadMore(t === "for-you" ? "all" : t)} onPick={selectTab} categories={categories} filtered={!!filter} onClearFilter={clearFilter} />}
               onRate={rate}
               onRead={read}
               onOpen={open}
-              onSave={toggleSave}
               onShare={share}
               badges={social}
               onNearEnd={() => loadMore(t === "for-you" ? "all" : t)}
@@ -496,28 +490,33 @@ export default function Home() {
           userId={userId}
           items={digestItems}
           ratings={ratings}
-          savedItems={savedItems}
-          savingItems={savingItems}
-          savedItemsReady={savedItemsReady}
-          savedItemsError={savedItemsError}
           active={digestAt}
           initialIndex={storyStart}
           completed={storyCompleted}
           pauseAutoplay={!!sheet || !!sharing}
-          footer={<DigestEnd items={digestItems} ratings={ratings} needsProfile={needsProfile} categories={categories} onPick={(next) => { setStoriesOpen(false); selectTab(next); }} filtered={!!filter} onClearFilter={() => setFilter(null)} completed={storyCompleted} />}
+          footer={<DigestEnd items={digestItems} ratings={ratings} needsProfile={needsProfile} categories={categories} onPick={(next) => { setStoriesOpen(false); selectTab(next); }} filtered={!!filter} onClearFilter={clearFilter} completed={storyCompleted} />}
           badges={social}
           onActive={onStoryActive}
           onClose={() => setStoriesOpen(false)}
           onRate={rate}
           onRead={read}
           onOpen={open}
-          onSave={toggleSave}
           onShare={share}
         />
       )}
 
       <StreakModal streak={streak} open={streakOpen} onClose={() => setStreakOpen(false)} />
-      <Sheet item={sheet} onClose={() => setSheet(null)} onOpen={(i) => open(i)} onShare={(i) => { setSheet(null); share(i); }} />
+      <Sheet
+        item={sheet}
+        onClose={() => setSheet(null)}
+        onOpen={open}
+        onSave={toggleSave}
+        saved={sheet ? savedItems.has(sheet.item_id) : false}
+        saving={sheet ? savingItems.has(sheet.item_id) : false}
+        saveReady={savedItemsReady}
+        saveLoadError={savedItemsError}
+        onShare={(i) => { setSheet(null); share(i); }}
+      />
       {userId && <ShareSheet userId={userId} item={sharing} onClose={closeShare} onDone={shareDone} />}
 
       <AnimatePresence>

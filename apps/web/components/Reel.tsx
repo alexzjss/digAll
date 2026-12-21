@@ -9,10 +9,6 @@ type Props = {
   userId: string;
   items: Item[];
   ratings: Record<number, Rating>;
-  savedItems?: Set<number>;
-  savingItems?: Set<number>;
-  savedItemsReady?: boolean;
-  savedItemsError?: boolean;
   visible: boolean; // aba ativa e sem aba de leitura aberta (teclado e contagem de tempo)
   keyboard: boolean;
   initialIndex?: number;
@@ -21,7 +17,6 @@ type Props = {
   onRate: (item: Item, value: Rating) => void;
   onRead: (item: Item) => void;
   onOpen: (item: Item) => void;
-  onSave?: (item: Item) => void;
   onShare: (item: Item) => void;
   onReveal?: () => void;
   badges?: Record<number, Badge>;
@@ -33,7 +28,7 @@ type Props = {
  * Registra quanto tempo cada card ficou na tela (`view`), sinal fraco para o modelo.
  * Teclado: ↑/↓ ou K/J navegam, → ou L = gostei, ← ou H = passo, Enter = ler, O = abrir, S = compartilhar.
  */
-export default function Reel({ userId, items, ratings, savedItems, savingItems, savedItemsReady, savedItemsError, visible, keyboard, initialIndex = 0, onActive, footer, onRate, onRead, onOpen, onSave, onShare, onReveal, badges, onNearEnd }: Props) {
+export default function Reel({ userId, items, ratings, visible, keyboard, initialIndex = 0, onActive, footer, onRate, onRead, onOpen, onShare, onReveal, badges, onNearEnd }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const seen = useRef<{ id: number; t: number } | null>(null);
@@ -136,15 +131,10 @@ export default function Reel({ userId, items, ratings, savedItems, savingItems, 
             <Card
               item={it}
               rating={ratings[it.item_id] ?? it.rating ?? null}
-              saved={savedItems?.has(it.item_id) ?? false}
-              saving={savingItems?.has(it.item_id) ?? false}
-              saveReady={savedItemsReady ?? true}
-              saveLoadError={savedItemsError ?? false}
               active={i === active && visible}
               onRate={(v) => rate(it, v, i)}
               onRead={() => onRead(it)}
               onOpen={() => onOpen(it)}
-              onSave={onSave ? () => onSave(it) : undefined}
               onShare={() => onShare(it)}
               onReveal={onReveal}
               badge={badges?.[it.item_id]}

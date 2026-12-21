@@ -3,11 +3,19 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Item } from "@digall/core";
 import { shortDate, sourceLabel, youtubeId } from "@/lib/signals";
-import { ExternalIcon, KIND, ShareIcon } from "./icons";
+import { ExternalIcon, KIND, PinIcon, ShareIcon } from "./icons";
 
 /** Aba de leitura que sobe de baixo: resumo completo e link para o original. Arraste para baixo ou Esc fecha. */
-export default function Sheet({ item, onClose, onOpen, onShare }: {
-  item: Item | null; onClose: () => void; onOpen: (item: Item) => void; onShare?: (item: Item) => void;
+export default function Sheet({ item, onClose, onOpen, onSave, saved, saving, saveReady, saveLoadError, onShare }: {
+  item: Item | null;
+  onClose: () => void;
+  onOpen: (item: Item) => void;
+  onSave: (item: Item) => void;
+  saved: boolean;
+  saving: boolean;
+  saveReady: boolean;
+  saveLoadError: boolean;
+  onShare?: (item: Item) => void;
 }) {
   const [imageStage, setImageStage] = useState(0);
 
@@ -86,6 +94,15 @@ export default function Sheet({ item, onClose, onOpen, onShare }: {
               <button className="btn primary" onClick={() => onOpen(item)}>
                 <ExternalIcon size={18} />
                 Abrir original
+              </button>
+              <button
+                className={`btn sheet-save ${saved ? "is-saved" : ""}`}
+                onClick={() => onSave(item)}
+                disabled={!saveReady || saveLoadError || saving}
+                aria-pressed={saved}
+              >
+                <PinIcon size={18} filled={saved} />
+                {saveLoadError ? "Indisponível" : !saveReady ? "Carregando…" : saving ? "Salvando…" : saved ? "Salvo" : "Salvar"}
               </button>
               {onShare && <button className="btn" onClick={() => onShare(item)} aria-label="Compartilhar"><ShareIcon size={18} /></button>}
               <button className="btn" onClick={onClose}>Fechar</button>

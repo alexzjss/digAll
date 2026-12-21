@@ -11,10 +11,6 @@ type Props = {
   userId: string;
   items: FeedItem[];
   ratings: Record<number, Rating>;
-  savedItems: Set<number>;
-  savingItems: Set<number>;
-  savedItemsReady: boolean;
-  savedItemsError: boolean;
   active: number;
   initialIndex: number;
   completed: boolean;
@@ -26,7 +22,6 @@ type Props = {
   onRate: (item: Item, value: Rating) => void;
   onRead: (item: Item) => void;
   onOpen: (item: Item) => void;
-  onSave: (item: Item) => void;
   onShare: (item: Item) => void;
 };
 
@@ -34,10 +29,6 @@ export default function StoryViewer({
   userId,
   items,
   ratings,
-  savedItems,
-  savingItems,
-  savedItemsReady,
-  savedItemsError,
   active,
   initialIndex,
   completed,
@@ -49,7 +40,6 @@ export default function StoryViewer({
   onRate,
   onRead,
   onOpen,
-  onSave,
   onShare,
 }: Props) {
   const root = useRef<HTMLElement>(null);
@@ -154,17 +144,12 @@ export default function StoryViewer({
         ratings={ratings}
         visible
         keyboard={false}
-        savedItems={savedItems}
-        savingItems={savingItems}
-        savedItemsReady={savedItemsReady}
-        savedItemsError={savedItemsError}
         initialIndex={initialIndex}
         onActive={onActive}
         footer={footer}
         onRate={onRate}
         onRead={onRead}
         onOpen={onOpen}
-        onSave={onSave}
         onShare={onShare}
         badges={badges}
       />

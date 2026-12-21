@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import type { Item, Rating } from "@digall/core";
 import { requireUser, supabase } from "@/lib/supabase";
 import { logEvent, openOriginal, saveRating } from "@/lib/signals";
-import { badges as loadBadges, type Badge } from "@/lib/social";
+import { badges as loadBadges, pin as pinItem, unpin as unpinItem, type Badge } from "@/lib/social";
 import Reel from "@/components/Reel";
 import Sheet from "@/components/Sheet";
 import ShareSheet from "@/components/ShareSheet";
@@ -23,6 +23,10 @@ export default function DigPage() {
   const [ratings, setRatings] = useState<Record<number, Rating>>({});
   const [social, setSocial] = useState<Record<number, Badge>>({});
   const [sheet, setSheet] = useState<Item | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveReady, setSaveReady] = useState(false);
+  const [saveLoadError, setSaveLoadError] = useState(false);
   const [sharing, setSharing] = useState<Item | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string; undo?: () => void } | null>(null);
 
@@ -32,10 +36,14 @@ export default function DigPage() {
       if (!u) return;
       setUid(u);
       if (!Number.isSafeInteger(itemId)) return setItem(null);
-      const [{ data }, { data: r }] = await Promise.all([
+      const [{ data }, { data: r }, { data: pin, error: pinError }] = await Promise.all([
         supabase.from("items").select(FIELDS).eq("id", itemId).maybeSingle(),
         supabase.from("ratings").select("rating").match({ user_id: u, item_id: itemId }).maybeSingle(),
+        supabase.from("pins").select("item_id").match({ user_id: u, item_id: itemId }).maybeSingle(),
       ]);
+      setSaved(Boolean(pin));
+      setSaveReady(true);
+      setSaveLoadError(Boolean(pinError));
       if (!data) return setItem(null);
       const { id: iid, ...rest } = data as { id: number } & Omit<Item, "item_id">;
       setItem({ ...rest, item_id: iid, rating: (r?.rating as Rating) ?? null });
@@ -68,9 +76,32 @@ export default function DigPage() {
 
   const read = useCallback((it: Item) => { if (uid) logEvent(uid, it.item_id, "expand"); setSheet(it); }, [uid]);
   const open = useCallback((it: Item) => uid && openOriginal(uid, it), [uid]);
+  const toggleSave = useCallback(async (it: Item) => {
+    if (!uid || saving) return;
+    setSaving(true);
+    try {
+      if (saved) {
+        await unpinItem(uid, it.item_id);
+        setSaved(false);
+        setToast({ id: Date.now(), text: "Removido dos seus itens salvos." });
+      } else {
+        await pinItem(uid, it.item_id, "");
+        setSaved(true);
+        setToast({ id: Date.now(), text: "Salvo no seu perfil; quem te segue pode ver." });
+      }
+    } catch (error) {
+      setToast({ id: Date.now(), text: `Não foi possível salvar: ${(error as Error).message}` });
+    } finally {
+      setSaving(false);
+    }
+  }, [saved, saving, uid]);
   const share = useCallback((it: Item) => { setToast(null); setSharing(it); }, []);
   const closeShare = useCallback(() => setSharing(null), []);
-  const shareDone = useCallback((text: string) => setToast({ id: Date.now(), text }), []);
+  const shareDone = useCallback((text: string) => {
+    setToast({ id: Date.now(), text });
+    if (text.startsWith("Fixado no seu perfil")) setSaved(true);
+    if (text.startsWith("Desafixado do seu perfil")) setSaved(false);
+  }, []);
 
   function back() {
     if (window.history.length > 1) router.back();
@@ -105,7 +136,17 @@ export default function DigPage() {
         />
       )}
 
-      <Sheet item={sheet} onClose={() => setSheet(null)} onOpen={open} onShare={(i) => { setSheet(null); share(i); }} />
+      <Sheet
+        item={sheet}
+        onClose={() => setSheet(null)}
+        onOpen={open}
+        onSave={toggleSave}
+        saved={saved}
+        saving={saving}
+        saveReady={saveReady}
+        saveLoadError={saveLoadError}
+        onShare={(i) => { setSheet(null); share(i); }}
+      />
       {uid && <ShareSheet userId={uid} item={sharing} onClose={closeShare} onDone={shareDone} />}
 
       <AnimatePresence>

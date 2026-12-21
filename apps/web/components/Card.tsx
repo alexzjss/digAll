@@ -6,7 +6,7 @@ import { isOld, shortDate, sourceLabel, spotifyTrackId, youtubeId } from "@/lib/
 import Link from "next/link";
 import { badgeText, profileUrl, type Badge } from "@/lib/social";
 import { Avatar } from "./People";
-import { ExternalIcon, FlameIcon, HeartIcon, KIND, PinIcon, PlayIcon, ReadIcon, ShareIcon, XIcon } from "./icons";
+import { FlameIcon, HeartIcon, KIND, PinIcon, PlayIcon, ReadIcon, ShareIcon, XIcon } from "./icons";
 
 const SWIPE_PX = 110;
 const SWIPE_VELOCITY = 650;
@@ -19,19 +19,14 @@ type Props = {
   onRate: (value: Rating) => void;
   onRead: () => void;
   onOpen: () => void;
-  onSave?: () => void;
   onShare: () => void;
   onReveal?: () => void;
-  saved?: boolean;
-  saving?: boolean;
-  saveReady?: boolean;
-  saveLoadError?: boolean;
   /** Quem você segue e curtiu este dig (selo social). */
   badge?: Badge;
 };
 
 /** Item visual em tela cheia com gestos de avaliação e ações acessíveis. */
-export default function Card({ item, rating, active, onRate, onRead, onOpen, onSave, onShare, onReveal, saved = false, saving = false, saveReady = true, saveLoadError = false, badge }: Props) {
+export default function Card({ item, rating, active, onRate, onRead, onOpen, onShare, onReveal, badge }: Props) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-300, 0, 300], [-6, 0, 6]);
   const like = useTransform(x, [24, SWIPE_PX], [0, 1], { clamp: true });
@@ -71,7 +66,7 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen, onS
       return;
     }
     lastTap.current = now;
-    if (target.closest("[data-read]")) readTimer.current = setTimeout(onRead, DOUBLE_TAP_MS);
+    readTimer.current = setTimeout(onRead, DOUBLE_TAP_MS);
   }
 
   const social = <SocialTag item={item} badge={badge} />;
@@ -170,23 +165,13 @@ export default function Card({ item, rating, active, onRate, onRead, onOpen, onS
         <SourceAvatar item={item} onOpen={onOpen} />
         <button className={`rail-btn like ${rating === 1 ? "on" : ""}`} onClick={() => onRate(rating === 1 ? null : 1)} aria-pressed={rating === 1} title="Gostei (→)">
           <span className="rail-dot"><HeartIcon filled={rating === 1} /></span><span>Gostei</span>
-          {item.pop_likes != null && <span className="rail-count">{item.pop_likes.toLocaleString("pt-BR")}</span>}
+          {item.pop_likes != null && item.pop_likes > 0 && <span className="rail-count">{item.pop_likes.toLocaleString("pt-BR")}</span>}
         </button>
         <button className={`rail-btn nope ${rating === -1 ? "on" : ""}`} onClick={() => onRate(rating === -1 ? null : -1)} aria-pressed={rating === -1} title="Passo (←)">
           <span className="rail-dot"><XIcon /></span><span>Passo</span>
         </button>
-        {onSave && (
-          <button className={`rail-btn save ${saved ? "on" : ""}`} onClick={onSave} disabled={!saveReady || saveLoadError || saving} aria-pressed={saved} title={saveLoadError ? "Não foi possível carregar seus itens salvos" : saved ? "Remover do seu perfil" : "Salvar no seu perfil"}>
-            <span className="rail-dot"><PinIcon filled={saved} /></span><span>{saveLoadError ? "Indisponível" : !saveReady ? "Carregando…" : saving ? "Salvando…" : saved ? "Salvo" : "Salvar"}</span>
-          </button>
-        )}
-        {item.kind !== "music" && (
-          <button className="rail-btn" onClick={onRead} title="Ler (Enter)">
-            <span className="rail-dot"><ReadIcon /></span><span>Ler</span>
-          </button>
-        )}
-        <button className="rail-btn" onClick={onOpen} title={item.kind === "music" ? "Abrir no Spotify (O)" : "Abrir o original (O)"}>
-          <span className="rail-dot"><ExternalIcon /></span><span>Abrir</span>
+        <button className="rail-btn" onClick={onRead} title="Ler (Enter)">
+          <span className="rail-dot"><ReadIcon /></span><span>Ler</span>
         </button>
         <button className="rail-btn" onClick={onShare} title="Compartilhar (S)">
           <span className="rail-dot"><ShareIcon /></span><span>Enviar</span>
