@@ -7,32 +7,32 @@ import { colors } from "@/theme";
 import { supabase } from "@/lib/supabase";
 import { ActionButton } from "./ui";
 
-export function ShareSheet({
-  item,
-  userId,
-  visible,
-  onClose,
-}: {
+type ShareSheetProps = {
   item: FeedItem | null;
   userId: string;
   visible: boolean;
   onClose: () => void;
-}) {
+};
+
+export function ShareSheet(props: ShareSheetProps) {
+  const reduceMotion = useReducedMotion();
+  const stateKey = `${props.item?.item_id ?? "none"}:${props.visible}`;
+
+  return (
+    <Modal animationType={reduceMotion ? "none" : "slide"} onRequestClose={props.onClose} transparent visible={props.visible}>
+      <ShareSheetContent key={stateKey} {...props} />
+    </Modal>
+  );
+}
+
+function ShareSheetContent({ item, userId, visible, onClose }: ShareSheetProps) {
   const [query, setQuery] = useState("");
   const [note, setNote] = useState("");
   const [people, setPeople] = useState<Person[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const reduceMotion = useReducedMotion();
   const selectedPeople = useMemo(() => new Set(selected), [selected]);
-
-  useEffect(() => {
-    setSelected([]);
-    setNote("");
-    setQuery("");
-    setMessage("");
-  }, [item?.item_id, visible]);
 
   useEffect(() => {
     if (!visible) return;
@@ -76,67 +76,65 @@ export function ShareSheet({
   }
 
   return (
-    <Modal animationType={reduceMotion ? "none" : "slide"} onRequestClose={onClose} transparent visible={visible}>
-      <View style={styles.backdrop}>
-        <Pressable accessibilityLabel="Fechar envio" onPress={onClose} style={styles.dismiss} />
-        <View style={styles.sheet}>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.title}>Enviar um dig</Text>
-              <Text numberOfLines={1} style={styles.subtitle}>{item?.title ?? ""}</Text>
-            </View>
-            <Pressable accessibilityLabel="Fechar" onPress={onClose} style={styles.close}>
-              <Text style={styles.closeText}>×</Text>
+    <View style={styles.backdrop}>
+      <Pressable accessibilityLabel="Fechar envio" onPress={onClose} style={styles.dismiss} />
+      <View style={styles.sheet}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.title}>Enviar um dig</Text>
+            <Text numberOfLines={1} style={styles.subtitle}>{item?.title ?? ""}</Text>
+          </View>
+          <Pressable accessibilityLabel="Fechar" onPress={onClose} style={styles.close}>
+            <Text style={styles.closeText}>×</Text>
+          </Pressable>
+        </View>
+        <TextInput
+          autoCapitalize="none"
+          onChangeText={setQuery}
+          placeholder="Buscar pessoas"
+          placeholderTextColor={colors.faint}
+          style={styles.input}
+          value={query}
+        />
+        <FlatList
+          data={people}
+          keyExtractor={(person) => person.id}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={<Text style={styles.empty}>Nenhuma pessoa encontrada.</Text>}
+          renderItem={({ item: person }) => (
+            <Pressable onPress={() => toggle(person.id)} style={styles.person}>
+              {person.avatar_url ? (
+                <Image cachePolicy="memory-disk" source={{ uri: person.avatar_url }} style={styles.avatar} />
+              ) : (
+                <View style={styles.avatarFallback}><Text style={styles.avatarText}>{person.handle.slice(0, 1).toUpperCase()}</Text></View>
+              )}
+              <View style={styles.personCopy}>
+                <Text style={styles.personName}>{person.display_name || `@${person.handle}`}</Text>
+                <Text style={styles.handle}>@{person.handle}</Text>
+              </View>
+              <View style={[styles.check, selectedPeople.has(person.id) && styles.checked]}>
+                {selectedPeople.has(person.id) && <Text style={styles.checkText}>✓</Text>}
+              </View>
             </Pressable>
-          </View>
-          <TextInput
-            autoCapitalize="none"
-            onChangeText={setQuery}
-            placeholder="Buscar pessoas"
-            placeholderTextColor={colors.faint}
-            style={styles.input}
-            value={query}
-          />
-          <FlatList
-            data={people}
-            keyExtractor={(person) => person.id}
-            keyboardShouldPersistTaps="handled"
-            ListEmptyComponent={<Text style={styles.empty}>Nenhuma pessoa encontrada.</Text>}
-            renderItem={({ item: person }) => (
-              <Pressable onPress={() => toggle(person.id)} style={styles.person}>
-                {person.avatar_url ? (
-                  <Image cachePolicy="memory-disk" source={{ uri: person.avatar_url }} style={styles.avatar} />
-                ) : (
-                  <View style={styles.avatarFallback}><Text style={styles.avatarText}>{person.handle.slice(0, 1).toUpperCase()}</Text></View>
-                )}
-                <View style={styles.personCopy}>
-                  <Text style={styles.personName}>{person.display_name || `@${person.handle}`}</Text>
-                  <Text style={styles.handle}>@{person.handle}</Text>
-                </View>
-                <View style={[styles.check, selectedPeople.has(person.id) && styles.checked]}>
-                  {selectedPeople.has(person.id) && <Text style={styles.checkText}>✓</Text>}
-                </View>
-              </Pressable>
-            )}
-            style={styles.list}
-          />
-          {selected.length > 0 && (
-            <TextInput
-              maxLength={280}
-              onChangeText={setNote}
-              placeholder="Adicionar uma nota (opcional)"
-              placeholderTextColor={colors.faint}
-              style={[styles.input, styles.note]}
-              value={note}
-            />
           )}
-          {message ? <Text style={styles.message}>{message}</Text> : null}
-          <View style={styles.footer}>
-            <ActionButton label={selected.length ? `Enviar para ${selected.length}` : "Compartilhar link"} onPress={() => void send()} disabled={busy} />
-          </View>
+          style={styles.list}
+        />
+        {selected.length > 0 && (
+          <TextInput
+            maxLength={280}
+            onChangeText={setNote}
+            placeholder="Adicionar uma nota (opcional)"
+            placeholderTextColor={colors.faint}
+            style={[styles.input, styles.note]}
+            value={note}
+          />
+        )}
+        {message ? <Text style={styles.message}>{message}</Text> : null}
+        <View style={styles.footer}>
+          <ActionButton label={selected.length ? `Enviar para ${selected.length}` : "Compartilhar link"} onPress={() => void send()} disabled={busy} />
         </View>
       </View>
-    </Modal>
+    </View>
   );
 }
 
