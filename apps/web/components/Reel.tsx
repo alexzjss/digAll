@@ -106,7 +106,12 @@ export default function Reel({ userId, items, ratings, visible, keyboard, initia
   useEffect(() => {
     if (!keyboard) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (
+        (e.target instanceof Element && e.target.closest("button, a, input, textarea, select, [contenteditable]")) ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey
+      ) return;
       const item = items[active];
       const k = e.key.toLowerCase();
       if (k === "arrowdown" || k === "j") go(active + 1);
