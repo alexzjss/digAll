@@ -8,7 +8,7 @@ import { KIND } from "@/components/icons";
 import { ACTIVE_TOPIC_KEY, labelOf, loadCatalog, type Catalog } from "@/lib/keywords";
 
 type TrendingTopic = { slug: string; label_pt: string; area: string; trending_at: string | null };
-type DevelopingStory = { id: number; title: string; n_sources: number; last_seen: string; rep_item_id: number | null; topic?: string | null };
+type DevelopingStory = { id: number; title: string; n_sources: number; last_seen: string; rep_item_id: number; topic?: string | null };
 
 export default function Explorar() {
   const [topics, setTopics] = useState<TrendingTopic[]>([]);
@@ -27,11 +27,11 @@ export default function Explorar() {
       const since = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
       const [topicsResult, storiesResult, profileResult] = await Promise.all([
         supabase.from("keywords").select("slug, label_pt, area, trending_at").eq("source", "auto").order("trending_at", { ascending: false }).limit(30),
-        supabase.from("stories").select("id, title, n_sources, last_seen, rep_item_id").gte("last_seen", since).gte("n_sources", 2).order("last_seen", { ascending: false }).limit(12),
+        supabase.from("stories").select("id, title, n_sources, last_seen, rep_item_id").not("rep_item_id", "is", null).gte("last_seen", since).gte("n_sources", 2).order("last_seen", { ascending: false }).limit(12),
         supabase.from("profiles").select("topics, about_tags, notes_tags").eq("id", uid).maybeSingle(),
       ]);
       const result = (storiesResult.data as DevelopingStory[] | null) ?? [];
-      const representativeIds = result.map((story) => story.rep_item_id).filter((id): id is number => id !== null);
+      const representativeIds = result.map((story) => story.rep_item_id);
       const { data: representatives } = representativeIds.length
         ? await supabase.from("items").select("id, topic").in("id", representativeIds)
         : { data: [] };
@@ -41,7 +41,7 @@ export default function Explorar() {
       setActiveTopic(localStorage.getItem(ACTIVE_TOPIC_KEY));
       if (mine.length) loadCatalog().then(setCatalog).catch(() => {});
       setTopics((topicsResult.data as TrendingTopic[] | null) ?? []);
-      setStories(result.map((story) => ({ ...story, topic: story.rep_item_id ? topicsByItem.get(story.rep_item_id) ?? null : null })));
+      setStories(result.map((story) => ({ ...story, topic: topicsByItem.get(story.rep_item_id) ?? null })));
       setLoading(false);
     }).catch(() => setLoading(false));
   }, []);
@@ -137,13 +137,12 @@ export default function Explorar() {
             {stories.map((story) => (
               <Link
                 key={story.id}
-                href="/"
+                href={`/d/${story.rep_item_id}`}
                 className="explore-story"
-                onClick={() => openTopic({ slug: String(story.id), label_pt: story.topic || story.title, area: "Histórias", trending_at: story.last_seen })}
               >
                 <span className="explore-story-sources"><i className="live-dot" aria-hidden="true" />{story.n_sources} fontes</span>
                 <strong>{story.title}</strong>
-                <small>Ver no feed →</small>
+                <small>Abrir história →</small>
               </Link>
             ))}
           </div>
