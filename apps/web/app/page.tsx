@@ -12,7 +12,7 @@ import StoryViewer from "@/components/StoryViewer";
 import StreakModal from "@/components/StreakModal";
 import { badges as loadBadges, feedPins, pin as pinItem, unpin as unpinItem, type Badge } from "@/lib/social";
 import { FlameIcon, KIND, Mark, TodayIcon, UndoIcon } from "@/components/icons";
-import { ACTIVE_TOPIC_KEY, ONBOARDED_KEY, loadCatalog, norm, type Catalog } from "@/lib/keywords";
+import { ACTIVE_TOPIC_KEY, ONBOARDED_KEY, loadCatalog, matchesKeyword, type Catalog } from "@/lib/keywords";
 import { useRetentionPreferences } from "@/hooks/useRetentionPreferences";
 import { playRetentionCue } from "@/lib/retention-effects";
 
@@ -360,18 +360,9 @@ export default function Home() {
   }, [sharing]);
 
   // Filtro temporário por palavra-chave (não altera o perfil): casa o rótulo, a tradução e os apelidos no texto do item.
-  const filterTerms = useMemo(() => {
-    if (!filter) return null;
-    const k = catalog?.byValue.get(norm(filter));
-    return [filter, ...(k ? [k.en, k.pt, ...k.aliases] : [])].map(norm).filter((t) => t.length >= 3);
-  }, [filter, catalog]);
   const matches = useCallback(
-    (i: Item) => {
-      if (!filterTerms) return true;
-      const text = ` ${norm(`${i.title} ${i.summary ?? ""} ${i.author ?? ""}`)} `;
-      return filterTerms.some((t) => text.includes(` ${t}`));
-    },
-    [filterTerms],
+    (i: Item) => matchesKeyword(catalog, filter, `${i.title} ${i.summary ?? ""} ${i.author ?? ""}`),
+    [catalog, filter],
   );
 
   const tabs: Tab[] = ["for-you", ...categories];

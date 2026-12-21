@@ -10,8 +10,10 @@ import {
 
 export {
   addValue,
+  ACTIVE_TOPIC_KEY,
   inArea,
   labelOf,
+  matchesKeyword,
   norm,
   search,
   suggest,
@@ -25,4 +27,3 @@ export {
 
 export const loadCatalog = () => loadKeywordCatalog(supabase);
 export const likedTexts = (userId: string, limit = 120) => loadLikedTexts(supabase, userId, limit);
-export const ACTIVE_TOPIC_KEY = "digall.active-topic";

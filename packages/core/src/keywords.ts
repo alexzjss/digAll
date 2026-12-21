@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type Keyword = { slug: string; en: string; pt: string; area: string; aliases: string[]; auto: boolean };
 export const ONBOARDED_KEY = "digall.onboarded";
+export const ACTIVE_TOPIC_KEY = "digall.active-topic";
 export const TRENDING_AREA = "Em alta";
 
 /** Limites do seletor (as buscas diárias no arXiv são limitadas, por isso o teto nos temas-semente). */
@@ -51,6 +52,20 @@ export const valueOf = (k: Keyword) => k.en;
 export function labelOf(cat: Catalog | null, value: string) {
   const k = cat?.byValue.get(norm(value));
   return k ? k.pt : value;
+}
+
+export function keywordFilterTerms(cat: Catalog | null, value: string): string[] {
+  const keyword =
+    cat?.byValue.get(norm(value)) ?? cat?.all.find((candidate) => norm(candidate.pt) === norm(value));
+  return [value, ...(keyword ? [keyword.en, keyword.pt, ...keyword.aliases] : [])]
+    .map(norm)
+    .filter((term) => term.length >= 3);
+}
+
+export function matchesKeyword(cat: Catalog | null, value: string | null, text: string): boolean {
+  if (!value) return true;
+  const normalized = ` ${norm(text)} `;
+  return keywordFilterTerms(cat, value).some((term) => normalized.includes(` ${term}`));
 }
 export function inArea(cat: Catalog, area: string) {
   return cat.all.filter((k) => (area === TRENDING_AREA ? k.auto : !k.auto && k.area === area));
