@@ -121,8 +121,19 @@ export async function GET(request: Request) {
     }
     const selected: { item: Awaited<ReturnType<typeof rankPage>>["items"][number]; modelVersion: string; position: number }[] = [];
 
+    const { data: lastPosition, error: positionError } = await client
+      .from("feed")
+      .select("position")
+      .eq("user_id", user.id)
+      .eq("day", day)
+      .order("position", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (positionError) throw new Error(positionError.message);
+    let position = typeof lastPosition?.position === "number" ? lastPosition.position : -1;
+
     for (const kind of missing) {
-      const position = categories.indexOf(kind);
+      position += 1;
       const page = await rankPage(client, user.id, {
         kind,
         exclude: [...existing.map((row) => row.item_id), ...selected.map(({ item }) => item.item_id)],
