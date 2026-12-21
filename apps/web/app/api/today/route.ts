@@ -104,11 +104,6 @@ export async function GET(request: Request) {
     const day = localDay(new Date());
     await markFirstOpen(client, user.id, day);
 
-    const existing = await digestRows(client);
-    if (existing.some((row) => row.kind !== "music")) {
-      return NextResponse.json(await addRankMetadata(client, user.id, existing));
-    }
-
     const { data: profile, error: profileError } = await client
       .from("profiles")
       .select("categories")
@@ -119,12 +114,18 @@ export async function GET(request: Request) {
       ((profile?.categories as string[] | null) ?? CATEGORIES).includes(kind),
     );
     const categories = activeCategories.length ? activeCategories : CATEGORIES;
+    const existing = await digestRows(client);
+    const missing = categories.filter((kind) => !existing.some((row) => row.kind === kind));
+    if (!missing.length) {
+      return NextResponse.json(await addRankMetadata(client, user.id, existing));
+    }
     const selected: { item: Awaited<ReturnType<typeof rankPage>>["items"][number]; modelVersion: string; position: number }[] = [];
 
-    for (const [position, kind] of categories.entries()) {
+    for (const kind of missing) {
+      const position = categories.indexOf(kind);
       const page = await rankPage(client, user.id, {
         kind,
-        exclude: selected.map(({ item }) => item.item_id),
+        exclude: [...existing.map((row) => row.item_id), ...selected.map(({ item }) => item.item_id)],
         sessionLikes: [],
         sessionDislikes: [],
         mixed: false,
