@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { markDigestDone, myStreak, saveRating, type FeedItem, type Rating, type StreakState } from "@digall/core";
@@ -167,69 +168,71 @@ export function StoriesViewer({
 
   return (
     <Modal animationType={reduceMotion ? "none" : "fade"} onRequestClose={onClose} visible>
-      <SafeAreaView edges={["top", "bottom"]} style={styles.safe}>
-        {!completed && current ? (
-          <>
-            <View style={styles.progressRow}>
-              {items.map((story, storyIndex) => (
-                <View key={story.item_id} style={styles.progressTrack}>
-                  <Animated.View
-                    style={[
-                      styles.progressFill,
-                      storyIndex < index && styles.progressComplete,
-                      storyIndex === index && animatedProgress,
-                    ]}
-                  />
-                </View>
-              ))}
-            </View>
-            <View style={styles.topline}>
-              <View>
-                <Text style={styles.eyebrow}>DIGEST DE HOJE</Text>
-                <Text style={styles.counter}>{index + 1} de {items.length}</Text>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaView edges={["top", "bottom"]} style={styles.safe}>
+          {!completed && current ? (
+            <>
+              <View style={styles.progressRow}>
+                {items.map((story, storyIndex) => (
+                  <View key={story.item_id} style={styles.progressTrack}>
+                    <Animated.View
+                      style={[
+                        styles.progressFill,
+                        storyIndex < index && styles.progressComplete,
+                        storyIndex === index && animatedProgress,
+                      ]}
+                    />
+                  </View>
+                ))}
               </View>
-              <Pressable accessibilityLabel="Fechar histórias" onPress={onClose} style={styles.close}>
-                <Text style={styles.closeGlyph}>×</Text>
+              <View style={styles.topline}>
+                <View>
+                  <Text style={styles.eyebrow}>DIGEST DE HOJE</Text>
+                  <Text style={styles.counter}>{index + 1} de {items.length}</Text>
+                </View>
+                <Pressable accessibilityLabel="Fechar histórias" onPress={onClose} style={styles.close}>
+                  <Text style={styles.closeGlyph}>×</Text>
+                </Pressable>
+              </View>
+              <View style={styles.cardStage}>
+                <FeedCard
+                  key={current.item_id}
+                  active
+                  height={screenHeight - 134}
+                  item={current}
+                  onPlayerOpenChange={setPlayerOpen}
+                  onRate={(value) => void rate(value)}
+                  onRevealed={() => playCue("reveal")}
+                  onRead={onRead}
+                  onShare={onShare}
+                  onSource={onSource}
+                  playerOpen={playerOpen}
+                  rating={currentRating}
+                />
+                <Pressable accessibilityLabel="História anterior" disabled={playerOpen} onPress={() => goTo(index - 1)} pointerEvents={playerOpen ? "none" : "auto"} style={[styles.tapZone, styles.leftZone]} />
+                <Pressable accessibilityLabel="Próxima história" disabled={playerOpen} onPress={() => goTo(index + 1)} pointerEvents={playerOpen ? "none" : "auto"} style={[styles.tapZone, styles.rightZone]} />
+                <Pressable accessibilityLabel="Próxima história" onPress={() => goTo(index + 1)} style={styles.nextButton}>
+                  <Text style={styles.nextText}>{index + 1 === items.length ? "Concluir" : "Próxima"} ›</Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <View style={styles.completion}>
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                {pieces.map((piece) => <ConfettiPiece index={piece} key={piece} />)}
+              </View>
+              <Text style={styles.completionEmoji}>✦</Text>
+              <Text style={styles.completionEyebrow}>DIGEST CONCLUÍDO</Text>
+              <Text style={styles.completionTitle}>Você chegou até o fim.</Text>
+              <Text style={styles.completionCopy}>Um pouco de curiosidade por dia muda o jeito de ver o mundo.</Text>
+              <Pressable onPress={onClose} style={styles.doneButton}>
+                <Text style={styles.doneText}>Continuar no Para você</Text>
               </Pressable>
             </View>
-            <View style={styles.cardStage}>
-              <FeedCard
-                key={current.item_id}
-                active
-                height={screenHeight - 134}
-                item={current}
-                onPlayerOpenChange={setPlayerOpen}
-                onRate={(value) => void rate(value)}
-                onRevealed={() => playCue("reveal")}
-                onRead={onRead}
-                onShare={onShare}
-                onSource={onSource}
-                playerOpen={playerOpen}
-                rating={currentRating}
-              />
-              <Pressable accessibilityLabel="História anterior" disabled={playerOpen} onPress={() => goTo(index - 1)} pointerEvents={playerOpen ? "none" : "auto"} style={[styles.tapZone, styles.leftZone]} />
-              <Pressable accessibilityLabel="Próxima história" disabled={playerOpen} onPress={() => goTo(index + 1)} pointerEvents={playerOpen ? "none" : "auto"} style={[styles.tapZone, styles.rightZone]} />
-              <Pressable accessibilityLabel="Próxima história" onPress={() => goTo(index + 1)} style={styles.nextButton}>
-                <Text style={styles.nextText}>{index + 1 === items.length ? "Concluir" : "Próxima"} ›</Text>
-              </Pressable>
-            </View>
-          </>
-        ) : (
-          <View style={styles.completion}>
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              {pieces.map((piece) => <ConfettiPiece index={piece} key={piece} />)}
-            </View>
-            <Text style={styles.completionEmoji}>✦</Text>
-            <Text style={styles.completionEyebrow}>DIGEST CONCLUÍDO</Text>
-            <Text style={styles.completionTitle}>Você chegou até o fim.</Text>
-            <Text style={styles.completionCopy}>Um pouco de curiosidade por dia muda o jeito de ver o mundo.</Text>
-            <Pressable onPress={onClose} style={styles.doneButton}>
-              <Text style={styles.doneText}>Continuar no Para você</Text>
-            </Pressable>
-          </View>
-        )}
-      </SafeAreaView>
-      {children}
+          )}
+        </SafeAreaView>
+        {children}
+      </GestureHandlerRootView>
     </Modal>
   );
 }
